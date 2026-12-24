@@ -1,0 +1,29 @@
+# --- macOS / iOS ---
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcworkspace/xcuserdata/
+
+# --- Swift Package Manager ---
+.build/
+.swiftpm/
+
+# --- Secrets & credentials (never commit) ---
+.env
+.env.*
+*.secret
+Secrets/
+Config/Secrets/
+*Secret*.swift
+*ApiKeys*.swift
+*APIKeys*.swift
+*.xcconfig
+
+# --- Logs / temp ---
+*.log
+tmp/
