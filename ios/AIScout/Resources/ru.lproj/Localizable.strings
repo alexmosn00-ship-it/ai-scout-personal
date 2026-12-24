@@ -1,0 +1,109 @@
+/* AI Scout — user-facing strings (Russian).
+   AGENTS.md: code/comments/docs in English, user-facing text in Russian.
+   The project's development language is Russian, so these are shown
+   regardless of the device language. Keys are referenced via L10n.t(...)
+   and the enum localizedKey extensions in Utilities/L10n.swift.
+   Keep code keys and this file in sync (LocalizationTests checks coverage). */
+
+/* Tabs */
+"tab.dashboard" = "Обзор";
+"tab.scanning" = "Сканирование";
+"tab.discoveries" = "Находки";
+"tab.settings" = "Настройки";
+
+/* Common */
+"common.notAvailable" = "—";
+"common.cancel" = "Отмена";
+
+/* Dashboard */
+"dashboard.title" = "Обзор";
+"dashboard.section.device" = "Устройство CY03";
+"dashboard.section.session" = "Текущая сессия";
+"dashboard.section.stats" = "Статистика";
+"dashboard.section.budget" = "Бюджет API";
+"dashboard.connection" = "Состояние подключения";
+"dashboard.battery" = "Батарея очков";
+"dashboard.capture" = "Непрерывный захват";
+"dashboard.capture.off" = "выключен (появится в фазе 3)";
+"dashboard.session.notStarted" = "Сессия не начата";
+"dashboard.session.startedAt" = "Начало";
+"dashboard.session.observations" = "Наблюдений в сессии";
+"dashboard.detections" = "Всего обнаружений";
+"dashboard.opportunities" = "Интересных возможностей";
+"dashboard.budget.cap" = "Лимит в месяц";
+"dashboard.budget.spent" = "Израсходовано";
+"dashboard.budget.trackingTodo" = "Автоматический учёт расхода API появится в фазе 4. Сейчас показывается только лимит.";
+
+/* Live scanning */
+"scanning.state" = "Состояние";
+"scanning.toggle" = "Сканирование";
+"scanning.actions" = "Действия";
+"scanning.capture" = "Снимок вручную";
+"scanning.endSession" = "Завершить сессию";
+"scanning.captureNote" = "Захват изображений с очков и распознавание появятся в фазе 3. Сейчас снимок вручную просто сохраняет наблюдение.";
+"scanning.recent" = "Последние обнаружения";
+"scanning.empty" = "Пока ничего не обнаружено";
+
+/* Discoveries */
+"discoveries.title" = "Находки";
+"discoveries.empty" = "Находок пока нет. Включите сканирование или сделайте снимок вручную.";
+"discoveries.unidentified" = "Не определено";
+"discoveries.noEstimate" = "Оценки цены пока нет";
+"discoveries.purchaseUnknown" = "Цена покупки неизвестна";
+"discoveries.profit" = "Прибыль";
+"discoveries.roi" = "ROI";
+"discoveries.confidence" = "Уверенность";
+
+/* Settings */
+"settings.thresholds" = "Пороги уведомлений";
+"settings.thresholds.ignore" = "Игнорировать прибыль ниже";
+"settings.thresholds.notify" = "Уведомлять при прибыли выше";
+"settings.thresholds.roi" = "Высокий приоритет при ROI выше";
+"settings.thresholds.uncertain" = "Просить осмотреть при уверенности ниже";
+"settings.budget" = "Бюджет API";
+"settings.budget.monthly" = "Лимит в месяц";
+"settings.ai" = "Режим ИИ";
+"settings.ai.localOnly" = "Только локально";
+"settings.ai.hybrid" = "Гибридный (локально + облако)";
+"settings.voice" = "Голосовые уведомления";
+"settings.voice.enabled" = "Озвучивать находки";
+"settings.marketplaces" = "Маркетплейсы";
+"settings.marketplaces.ebay" = "eBay";
+"settings.marketplaces.bricklink" = "BrickLink";
+"settings.marketplaces.cardmarket" = "Cardmarket";
+"settings.device" = "Устройство";
+"settings.device.connect" = "Поиск очков (Bluetooth)";
+"settings.device.disconnect" = "Отключить";
+"settings.data" = "Данные";
+"settings.data.deleteAll" = "Удалить всю историю";
+"settings.data.deleteAll.confirm" = "Удалить все наблюдения и сессии? Настройки сохранятся.";
+
+/* Glasses connection states */
+"conn.idle" = "Не активно";
+"conn.ready" = "Bluetooth готов";
+"conn.scanning" = "Поиск очков…";
+"conn.connecting" = "Подключение…";
+"conn.connected" = "Подключено";
+"conn.disconnected" = "Соединение потеряно";
+"conn.poweredOff" = "Bluetooth выключен";
+"conn.unsupported" = "Bluetooth не поддерживается";
+"conn.unauthorized" = "Нет доступа к Bluetooth";
+
+/* SPEC §8 recommendation ladder */
+"rec.pending" = "ожидает анализа";
+"rec.ignore" = "пропустить";
+"rec.lowPriority" = "низкий приоритет";
+"rec.notify" = "уведомить";
+"rec.highPriority" = "высокий приоритет";
+"rec.inspectCloser" = "осмотреть ближе";
+
+/* SPEC §5 price evidence labels — asking prices are never shown as sales */
+"evidence.activeListing" = "цена объявления (не сделка)";
+"evidence.sold" = "цена реальной продажи";
+"evidence.estimated" = "оценка, не подтверждено";
+
+/* Capture sources */
+"source.manual" = "снимок вручную";
+"source.bleAIPhoto" = "BLE-снимок";
+"source.rtspFrame" = "кадр потока";
+"source.wifiSyncedPhoto" = "синхронизированное фото";

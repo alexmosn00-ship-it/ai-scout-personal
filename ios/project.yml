@@ -1,0 +1,81 @@
+# AI Scout — XcodeGen manifest (Phase 2 foundation scaffold).
+#
+# Regenerate the Xcode project after any change to this file:
+#   cd ios && xcodegen generate
+#
+# The generated AIScout.xcodeproj is a build artifact: it is git-ignored,
+# never commit it. Info.plist below is written by XcodeGen into
+# AIScout/Support/Info.plist.
+#
+# Deployment target is iOS 17.0 (NOT 16.0): SwiftData requires iOS 17 and the
+# only target device, iPhone 14, runs iOS 17+. See ios/README.md
+# ("Design decisions").
+
+name: AIScout
+options:
+  bundleIdPrefix: com.personal
+  # User-facing text is Russian (AGENTS.md): make it the development language
+  # so the app shows Russian regardless of the device language.
+  developmentLanguage: ru
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+
+settings:
+  base:
+    # Swift 5 language mode, built with the Swift 5.9+ toolchain (Xcode 15+).
+    # NOTE: "5.9" is not a valid SWIFT_VERSION value; 5.0 means Swift 5 mode.
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1" # iPhone only (iPhone 14)
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  AIScout:
+    type: application
+    platform: iOS
+    sources:
+      - path: AIScout
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.aiscout
+    info:
+      path: AIScout/Support/Info.plist
+      properties:
+        CFBundleDisplayName: AI Scout
+        CFBundleDevelopmentRegion: ru
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # User-facing permission text — Russian per AGENTS.md.
+        NSBluetoothAlwaysUsageDescription: "Приложение использует Bluetooth для подключения к смарт-очкам CY03: состояние устройства и управление съёмкой."
+        ITSAppUsesNonExemptEncryption: false
+        # TODO(Phase 3, Wi-Fi join + RTSP): add NSLocalNetworkUsageDescription.
+
+  AIScoutTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AIScoutTests
+    dependencies:
+      - target: AIScout
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.aiscout.tests
+        GENERATE_INFOPLIST_FILE: true
+        # Host the tests in the app so tests can reach the app bundle
+        # (Localizable.strings) and linked symbols.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AIScout.app/AIScout"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  AIScout:
+    build:
+      targets:
+        AIScout: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AIScoutTests

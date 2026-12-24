@@ -24,6 +24,9 @@ Config/Secrets/
 *APIKeys*.swift
 *.xcconfig
 
+# --- XcodeGen: the Xcode project is generated from ios/project.yml, never commit it ---
+*.xcodeproj
+
 # --- Logs / temp ---
 *.log
 tmp/
