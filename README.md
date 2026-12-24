@@ -14,3 +14,10 @@ This is a private personal tool, not a commercial SaaS product.
 Working rules: [`AGENTS.md`](AGENTS.md). Storage is local-only (no accounts, no
 cloud sync); paid cloud usage is capped at €5/month. The Xcode project file is
 never committed — regenerate it with `xcodegen generate` inside `ios/`.
+
+## CI (manual)
+
+`.github/workflows/ios.yml` compiles the app and runs the unit tests on a
+macOS runner. It is **manual only** (no push trigger) to save free-tier macOS
+minutes: trigger it from the GitHub **Actions** tab → "iOS CI (manual)" →
+**Run workflow**.
