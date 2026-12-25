@@ -6,11 +6,6 @@ name: iOS CI (manual)
 
 on:
   workflow_dispatch:
-  # TEMP: auto-run on push so the very first build can be triggered without
-  # hunting for the manual "Run workflow" button. Revert to manual-only after
-  # the first successful run to save macOS minutes.
-  push:
-    branches: [ main ]
 
 jobs:
   build-and-test:
