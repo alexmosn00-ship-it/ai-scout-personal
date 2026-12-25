@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Application entry point (Phase 2 foundation scaffold).
 @main
+@MainActor
 struct AIScoutApp: App {
     /// Composition root: local store, settings row, active session, services.
     @StateObject private var app = AppEnvironment()

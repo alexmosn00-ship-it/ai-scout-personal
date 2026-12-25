@@ -5,6 +5,7 @@ import SwiftData
 /// Composition root: owns the local SwiftData store, the singleton settings
 /// row (SPEC §8/§9), the active scan session, and the service stubs that
 /// later phases fill in. Everything is on-device; no accounts, no cloud sync.
+@MainActor
 final class AppEnvironment: ObservableObject {
     /// Local-only store (SPEC §3, §11).
     let container: ModelContainer

@@ -4,6 +4,7 @@ import XCTest
 
 /// AppEnvironment behavior: seeded settings, manual capture creating a
 /// session + persisted observation, session lifecycle.
+@MainActor
 final class AppEnvironmentTests: XCTestCase {
     func testSeedsSpecDefaults() {
         let app = AppEnvironment(inMemory: true)
