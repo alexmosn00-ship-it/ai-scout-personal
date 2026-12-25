@@ -3,15 +3,29 @@ name: iOS CI (manual)
 # Runs ONLY when triggered manually from the Actions tab (workflow_dispatch).
 # This is deliberate: macOS runner minutes are limited on the free tier, so we
 # do not run on every push. Trigger by hand when you want a compile + test check.
+#
+# The runner image is selectable because the macOS arm64 pool (macos-15) has
+# repeatedly failed to pick up jobs ("not acquired by Runner of type hosted").
+# The Intel pool is a separate queue and is the default for now.
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner image
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-14
+          - macos-latest
 
 jobs:
   build-and-test:
     name: Build & Test (iOS)
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,12 +37,35 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      # Runner images differ in which simulators they ship. Prefer an iPhone 14
+      # (the target device); otherwise use any iPhone on the newest iOS runtime.
+      - name: Pick simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)["devices"]
+          def ver(rt):
+              m = re.search(r"iOS-(\d+)-(\d+)", rt)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          runtimes = sorted((rt for rt in data if "iOS" in rt), key=ver, reverse=True)
+          phones = [(rt, d) for rt in runtimes for d in data[rt] if d["name"].startswith("iPhone")]
+          pick = next((d for rt, d in phones if d["name"] == "iPhone 14"), None) or (phones[0][1] if phones else None)
+          if pick is None:
+              sys.exit("no iPhone simulator available")
+          print(pick["udid"])
+          ')
+          echo "Using simulator $UDID"
+          xcrun simctl list devices | grep "$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
       - name: Build & run tests
         working-directory: ios
         run: |
           xcodebuild test \
             -project AIScout.xcodeproj \
             -scheme AIScout \
-            -destination 'platform=iOS Simulator,name=iPhone 14,OS=latest' \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
