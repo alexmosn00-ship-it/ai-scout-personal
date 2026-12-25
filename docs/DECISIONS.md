@@ -14,7 +14,7 @@
 ## Summary
 
 > 2026-12-25: the owner kept every choice not marked otherwise (CONFIRMED).
-> D-10, D-17 and D-18 are still under discussion.
+> D-17 and D-18 are still under discussion; D-10 answered below.
 
 | ID | Area | Question (short) | Chosen | Status |
 |---|---|---|---|---|
@@ -27,7 +27,7 @@
 | D-07 | Phase 4 | Local text understanding | Rule-based brand/keyword/regex lists | CONFIRMED |
 | D-08 | Phase 4 | Local image model | Built-in `VNClassifyImageRequest` | CONFIRMED |
 | D-09 | Phase 4 | Confidence values | Fixed ladder (0.85 / 0.75 / 0.45 / ≤0.35) | CONFIRMED |
-| D-10 ⚠ | Phase 4 | Cloud model and its prices | `gpt-4.1-mini`, €0.40 / €1.60 per 1M tokens | OPEN |
+| D-10 ⚠ | Phase 4 | Cloud model and its prices | `gpt-4.1-mini`, €0.40 / €1.60 per 1M tokens, photo ≤ 768 px | CONFIRMED |
 | D-11 | Phase 5 | eBay data source | Browse API, active listings, EBAY_DE | CONFIRMED |
 | D-12 | Phase 5 | Asking price → expected sale price | × 0.85 | CONFIRMED |
 | D-13 | Phase 6 | Purchase price usually unknown | Judge on potential profit; say "worth buying up to …" | CONFIRMED |
@@ -156,13 +156,26 @@
 - **Change in.** `LocalIdentifier` constants.
 
 ### D-10 ⚠ Cloud model and prices
-- **Chosen.** OpenAI `gpt-4.1-mini`, image detail `low`, JSON reply.
-  Budget accounting uses €0.40 / €1.60 per 1M input/output tokens, and every
-  call is pre-checked against the **worst case** (1,500 in / 400 out tokens
-  ≈ €0.0012) so the €5 cap can never be exceeded.
+- **Chosen.** OpenAI `gpt-4.1-mini`, JSON reply. Budget accounting uses
+  €0.40 / €1.60 per 1M input/output tokens (OpenAI lists the same numbers in
+  USD, so the EUR figures are slightly conservative).
+- **Image cost (verified 2026-12-25 on developers.openai.com).**
+  `gpt-4.1-mini` bills images per 32 px patch × 1.62; `detail: low` does
+  not reduce it. A full-size photo (2048 px after OpenAI's own scaling) ≈
+  5,000 tokens ≈ €0.0025 per call. The original "85 tokens" assumption was
+  wrong.
+- **Owner's answer (CONFIRMED + changed).** Downscale the photo to ≤ 768 px
+  before sending (≤ 934 image tokens) → ≈ €0.0007 per call. Text on the item
+  still arrives in full via the on-device OCR hint. Pre-call worst case
+  raised to 2,000 in / 400 out tokens (≈ €0.0014); an undecodable photo is
+  never sent full-size.
+- **Expected spend.** Only value-hinting or manual items go to the cloud and
+  the same scene is reused: ~20–60 calls per market visit → about
+  €0.05–0.20 per month at 4 visits; the €5 cap is ~7,000 calls.
 - **Risk.** Model names and prices change — check on openai.com
   (TEST-PLAN API-03). Both are editable in Settings → «Облачная модель».
-- **Change in.** Settings, or defaults in `AppSettings`.
+- **Change in.** `CloudVerifier.maxImageDimension`,
+  `worstCaseInputTokens`; model/prices in Settings or `AppSettings`.
 
 ### D-15 Cloud re-check for valuable items
 - **Chosen.** A confident local identification is re-checked in the cloud

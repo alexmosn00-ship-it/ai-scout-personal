@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Outcome of one paid verification call.
 struct CloudVerification: Equatable {
@@ -11,6 +13,8 @@ enum CloudVerifierError: Error, Equatable {
     case missingKey
     case http(Int)
     case badResponse
+    /// The cached photo could not be decoded/downscaled; nothing was sent.
+    case badImage
 }
 
 /// SPEC §4 Level 3: optional OpenAI vision check, used only when local
@@ -18,8 +22,13 @@ enum CloudVerifierError: Error, Equatable {
 /// monthly budget allows it. The caller (`OpportunityPipeline`) enforces
 /// the budget BEFORE calling and records the real cost AFTER.
 ///
-/// The image is sent at `detail: low` (fixed small token cost) and the
-/// model must answer with one JSON object (DECISIONS D-10).
+/// The model must answer with one JSON object (DECISIONS D-10).
+///
+/// Image cost: `gpt-4.1-mini` bills images by 32 px patches × 1.62, and
+/// `detail: low` does NOT reduce that. A full-size glasses photo would cost
+/// ~5,000 input tokens, so the photo is downscaled to at most
+/// `maxImageDimension` px first (≤ 24 × 24 patches ≈ 934 tokens). Text on
+/// the item still arrives in full through the on-device OCR hint.
 struct CloudVerifier {
     var apiKey: String
     var model: String
@@ -27,9 +36,12 @@ struct CloudVerifier {
 
     static let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
 
-    /// Upper bound used for the pre-call budget check (low-detail image ≈
-    /// 85 tokens + prompt + OCR text, short JSON answer).
-    static let worstCaseInputTokens = 1_500
+    /// Longest side of the image sent to the cloud.
+    static let maxImageDimension = 768
+
+    /// Upper bound used for the pre-call budget check: image ≤ 934 tokens
+    /// (768 × 768) + system prompt + hints with ≤ 800 chars of OCR text.
+    static let worstCaseInputTokens = 2_000
     static let worstCaseOutputTokens = 400
 
     static let systemPrompt = """
@@ -50,6 +62,8 @@ struct CloudVerifier {
         var hints = "Local guess: brand=\(local.brand ?? "null"), model=\(local.model ?? "null"), category=\(local.category.rawValue)."
         if let ocrText, !ocrText.isEmpty { hints += "\nOCR text:\n\(ocrText.prefix(800))" }
         if !barcodes.isEmpty { hints += "\nBarcodes: \(barcodes.joined(separator: ", "))" }
+        // Never send the full-size photo: it would break the budget's worst case.
+        guard let image = Self.downscaledJPEG(jpeg) else { throw CloudVerifierError.badImage }
 
         let body: [String: Any] = [
             "model": model,
@@ -60,7 +74,7 @@ struct CloudVerifier {
                 ["role": "user", "content": [
                     ["type": "text", "text": hints],
                     ["type": "image_url", "image_url": [
-                        "url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())",
+                        "url": "data:image/jpeg;base64,\(image.base64EncodedString())",
                         "detail": "low",
                     ]],
                 ]],
@@ -76,6 +90,36 @@ struct CloudVerifier {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw CloudVerifierError.http(status) }
         return try Self.parse(data, local: local)
+    }
+
+    /// Re-encodes `jpeg` with its longest side at most `maxDimension` px
+    /// (EXIF orientation applied). Returns the input unchanged if it is
+    /// already small enough, nil if it cannot be decoded.
+    static func downscaledJPEG(_ jpeg: Data, maxDimension: Int = maxImageDimension,
+                               quality: Double = 0.8) -> Data? {
+        guard let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        if max(width, height) <= maxDimension && orientation == 1 { return jpeg }
+
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxDimension,
+        ]
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out as CFMutableData,
+                                                          UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(dest, thumb,
+                                   [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return out as Data
     }
 
     /// Parses a chat-completions response (unit-tested).

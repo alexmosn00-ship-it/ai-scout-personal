@@ -1,3 +1,5 @@
+import ImageIO
+import UIKit
 import XCTest
 @testable import AIScout
 
@@ -100,6 +102,44 @@ final class CloudVerifierTests: XCTestCase {
 
     func testBadResponseThrows() {
         XCTAssertThrowsError(try CloudVerifier.parse(Data("{}".utf8), local: IdentificationDraft()))
+    }
+
+    // D-10: gpt-4.1-mini bills images per 32 px patch, so photos are shrunk to ≤ 768 px.
+    private func jpeg(width: Int, height: Int) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+            .jpegData(withCompressionQuality: 0.8) { ctx in
+                UIColor.systemTeal.setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            }
+    }
+
+    private func pixelSize(_ data: Data) -> (Int, Int)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return (w, h)
+    }
+
+    func testLargePhotoIsDownscaledTo768KeepingAspect() throws {
+        let out = try XCTUnwrap(CloudVerifier.downscaledJPEG(jpeg(width: 3264, height: 2448)))
+        let (w, h) = try XCTUnwrap(pixelSize(out))
+        XCTAssertEqual(max(w, h), 768)
+        XCTAssertEqual(Double(w) / Double(h), 3264.0 / 2448.0, accuracy: 0.01)
+        // 24 × 18 patches × 1.62 ≈ 700 tokens — inside the budget worst case.
+        let tokens = Int((Double((w + 31) / 32 * ((h + 31) / 32)) * 1.62).rounded(.up))
+        XCTAssertLessThan(tokens, 1_000)
+    }
+
+    func testSmallPhotoIsSentUnchanged() throws {
+        let small = jpeg(width: 640, height: 480)
+        XCTAssertEqual(CloudVerifier.downscaledJPEG(small), small)
+    }
+
+    func testUndecodableImageIsRejected() {
+        XCTAssertNil(CloudVerifier.downscaledJPEG(Data("not a jpeg".utf8)))
     }
 }
 
