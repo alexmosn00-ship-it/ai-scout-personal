@@ -98,7 +98,7 @@ struct SettingsView: View {
                                 titleVisibility: .visible) {
                 Button(L10n.t("settings.data.deleteAll"), role: .destructive) {
                     do {
-                        try DataCleanup.deleteAllHistory(in: context)
+                        try DataCleanup.deleteAllHistory(in: context, imageCache: app.imageCache)
                     } catch {
                         // Personal app: nothing to recover into, keep silent.
                     }

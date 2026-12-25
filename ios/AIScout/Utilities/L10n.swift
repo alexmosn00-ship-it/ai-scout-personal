@@ -71,3 +71,14 @@ extension AIMode {
         }
     }
 }
+
+extension FrameDecision {
+    var localizedKey: String {
+        switch self {
+        case .keep: return "frame.keep"
+        case .rejectedBlurry: return "frame.rejectedBlurry"
+        case .rejectedDuplicate: return "frame.rejectedDuplicate"
+        case .rejectedNoSignal: return "frame.rejectedNoSignal"
+        }
+    }
+}

@@ -49,6 +49,16 @@ final class ProductObservation {
     /// Duplicate-notification guard (SPEC §8): set once the user was alerted.
     var notifiedAt: Date?
 
+    // MARK: Level 1 local processing output (SPEC §4) — input for Phase 4
+
+    /// aHash of the kept frame (`UInt64` bit pattern stored as `Int64`).
+    var perceptualHash: Int64?
+    /// OCR text in reading order (`ImageProcessingResult.joinedText`);
+    /// nil when nothing readable was found.
+    var recognizedText: String?
+    /// Decoded barcode/QR payloads (EAN, UPC, …) for product lookup.
+    var barcodePayloads: [String] = []
+
     var session: ScanSession?
 
     @Relationship(deleteRule: .cascade, inverse: \ProductIdentification.observation)
@@ -87,6 +97,9 @@ final class ProductObservation {
         self.recommendationRaw = nil
         self.userDecisionRaw = nil
         self.notifiedAt = nil
+        self.perceptualHash = nil
+        self.recognizedText = nil
+        self.barcodePayloads = []
         self.identification = nil
         self.priceEstimate = nil
     }

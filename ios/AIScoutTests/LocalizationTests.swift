@@ -20,6 +20,7 @@ final class LocalizationTests: XCTestCase {
         // Dashboard
         "dashboard.title", "dashboard.section.device", "dashboard.connection",
         "dashboard.battery", "dashboard.capture", "dashboard.capture.off",
+        "dashboard.capture.on",
         "dashboard.session.notStarted", "dashboard.session.startedAt",
         "dashboard.session.observations", "dashboard.detections",
         "dashboard.opportunities", "dashboard.budget.cap",
@@ -27,7 +28,18 @@ final class LocalizationTests: XCTestCase {
         // Live scanning
         "scanning.state", "scanning.toggle", "scanning.actions",
         "scanning.capture", "scanning.endSession", "scanning.captureNote",
-        "scanning.recent", "scanning.empty",
+        "scanning.recent", "scanning.empty", "scanning.lastFrame",
+        // Frame filter verdicts
+        "frame.keep", "frame.rejectedBlurry", "frame.rejectedDuplicate",
+        "frame.rejectedNoSignal",
+        // Live scanning — Phase 3 dev hook (photo picker)
+        "scanning.devTest.section", "scanning.devTest.pick",
+        "scanning.devTest.note", "scanning.devTest.processing",
+        "scanning.devTest.error", "scanning.devTest.quality",
+        "scanning.devTest.quality.usable", "scanning.devTest.quality.tooBlurry",
+        "scanning.devTest.skipped", "scanning.devTest.ocr",
+        "scanning.devTest.barcodes", "scanning.devTest.nothing",
+        "scanning.devTest.hash",
         // Discoveries
         "discoveries.title", "discoveries.empty", "discoveries.unidentified",
         "discoveries.noEstimate", "discoveries.purchaseUnknown",

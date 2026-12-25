@@ -107,8 +107,14 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<PriceEstimate>()).count, 3)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ScanSession>()).count, 1)
 
-        try DataCleanup.deleteAllHistory(in: context)
+        let cache = ImageCache(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("AIScoutTests-\(UUID().uuidString)", isDirectory: true))
+        _ = try cache.store(Data([0xFF, 0xD8, 0xFF]), id: UUID())
+        XCTAssertEqual(cache.fileCount(), 1)
 
+        try DataCleanup.deleteAllHistory(in: context, imageCache: cache)
+
+        XCTAssertEqual(cache.fileCount(), 0, "Cached image files must be deleted too (SPEC §11)")
         XCTAssertEqual(try context.fetch(FetchDescriptor<ProductObservation>()).count, 0)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ScanSession>()).count, 0)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ProductIdentification>()).count, 0)

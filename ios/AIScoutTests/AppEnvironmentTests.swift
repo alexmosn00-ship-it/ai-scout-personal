@@ -1,4 +1,5 @@
 import SwiftData
+import UIKit
 import XCTest
 @testable import AIScout
 
@@ -53,5 +54,99 @@ final class AppEnvironmentTests: XCTestCase {
         XCTAssertNotNil(app.currentSession)
         app.discardCurrentSession()
         XCTAssertNil(app.currentSession)
+    }
+
+    // MARK: - Capture pipeline (Phase 3)
+
+    private func pngData(_ image: CGImage) -> Data {
+        UIImage(cgImage: image).pngData()!
+    }
+
+    private func makeApp(capture: ImageCapturing = CaptureService()) -> AppEnvironment {
+        AppEnvironment(inMemory: true, capture: capture)
+    }
+
+    func testBlurryFrameIsRejectedAndLeavesNoTrace() async throws {
+        let app = makeApp()
+        let frame = CapturedImage(data: pngData(SyntheticImage.solidGray(size: 128, value: 120)),
+                                  source: .rtspFrame, capturedAt: Date())
+
+        guard case let .rejected(decision, _) = await app.ingest(frame) else {
+            return XCTFail("blurry frame must be rejected")
+        }
+        XCTAssertEqual(decision, .rejectedBlurry)
+        XCTAssertEqual(app.lastFrameDecision, .rejectedBlurry)
+        XCTAssertNil(app.currentSession, "a rejected frame must not start a session")
+        XCTAssertEqual(try ModelContext(app.container)
+            .fetch(FetchDescriptor<ProductObservation>()).count, 0)
+        XCTAssertEqual(app.imageCache.fileCount(), 0)
+    }
+
+    func testSharpManualFrameIsKeptWithCachedImage() async throws {
+        let app = makeApp()
+        defer { try? app.imageCache.removeAll() }
+        let frame = CapturedImage(data: pngData(SyntheticImage.checkerboard(size: 256, cell: 8)),
+                                  source: .manual, capturedAt: Date())
+
+        guard case let .kept(observation, result) = await app.ingest(frame) else {
+            return XCTFail("sharp manual frame must be kept")
+        }
+        XCTAssertEqual(observation.source, .manual)
+        XCTAssertEqual(observation.perceptualHash, Int64(bitPattern: result.perceptualHash))
+        XCTAssertEqual(observation.session?.id, app.currentSession?.id)
+        let reference = try XCTUnwrap(observation.imageReference)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: app.imageCache.url(for: reference).path))
+        XCTAssertNil(app.lastFrameDecision, "manual frames do not touch the automatic status")
+        XCTAssertEqual(try ModelContext(app.container)
+            .fetch(FetchDescriptor<ProductObservation>()).count, 1)
+    }
+
+    func testUndecodableDataFails() async {
+        let app = makeApp()
+        let frame = CapturedImage(data: Data([0x00, 0x01]), source: .rtspFrame, capturedAt: Date())
+        guard case .failed = await app.ingest(frame) else {
+            return XCTFail("garbage data must fail")
+        }
+    }
+
+    func testScanningToggleDrivesCaptureLoop() async throws {
+        let capture = FakeCapture(frame: CapturedImage(
+            data: pngData(SyntheticImage.solidGray(size: 64, value: 10)),
+            source: .bleAIPhoto, capturedAt: Date()))
+        let app = makeApp(capture: capture)
+
+        app.isScanning = true
+        for _ in 0..<50 where app.lastFrameDecision == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertGreaterThanOrEqual(capture.calls, 1)
+        XCTAssertEqual(app.lastFrameDecision, .rejectedBlurry)
+
+        app.isScanning = false
+        let callsAfterStop = capture.calls
+        try await Task.sleep(for: AppEnvironment.captureInterval + .milliseconds(300))
+        XCTAssertEqual(capture.calls, callsAfterStop, "loop must stop with the toggle")
+    }
+
+    func testDefaultCaptureReportsNoContinuousStream() {
+        // SPEC §2: never claim a live stream that does not exist.
+        XCTAssertFalse(makeApp().capture.isContinuousCaptureAvailable)
+    }
+}
+
+/// Test double for the capture seam: always returns the same frame.
+/// Main-actor isolated so the call counter is race-free.
+@MainActor
+private final class FakeCapture: ImageCapturing {
+    let frame: CapturedImage
+    private(set) var calls = 0
+
+    init(frame: CapturedImage) { self.frame = frame }
+
+    nonisolated var isContinuousCaptureAvailable: Bool { false }
+
+    func captureStill() async -> CapturedImage? {
+        calls += 1
+        return frame
     }
 }

@@ -24,7 +24,8 @@
 "dashboard.connection" = "Состояние подключения";
 "dashboard.battery" = "Батарея очков";
 "dashboard.capture" = "Непрерывный захват";
-"dashboard.capture.off" = "выключен (появится в фазе 3)";
+"dashboard.capture.off" = "выключен (ожидает захват с CY03)";
+"dashboard.capture.on" = "активен";
 "dashboard.session.notStarted" = "Сессия не начата";
 "dashboard.session.startedAt" = "Начало";
 "dashboard.session.observations" = "Наблюдений в сессии";
@@ -40,7 +41,23 @@
 "scanning.actions" = "Действия";
 "scanning.capture" = "Снимок вручную";
 "scanning.endSession" = "Завершить сессию";
-"scanning.captureNote" = "Захват изображений с очков и распознавание появятся в фазе 3. Сейчас снимок вручную просто сохраняет наблюдение.";
+"scanning.captureNote" = "Снимок вручную пока сохраняет пустое наблюдение. Захват с очков CY03 появится позже: переключатель «Сканирование» уже запускает периодический захват, но кадров с очков пока нет. Локальное распознавание работает — проверьте его в секции ниже.";
+"scanning.lastFrame" = "Последний кадр";
+
+/* Phase 3 dev/testing hook — photo picker, works on the simulator (no CY03 needed) */
+"scanning.devTest.section" = "Проверка распознавания (отладка, фаза 3)";
+"scanning.devTest.pick" = "Выбрать фото из библиотеки";
+"scanning.devTest.note" = "Отладочная секция: выбранное фото проходит тот же путь, что и кадры с очков — оценка резкости, OCR и штрих-коды на устройстве. Резкое фото сохраняется как наблюдение (фото хранится только на телефоне), размытое отбрасывается.";
+"scanning.devTest.processing" = "Обработка…";
+"scanning.devTest.error" = "Не удалось обработать фото";
+"scanning.devTest.quality" = "Качество";
+"scanning.devTest.quality.usable" = "пригодно";
+"scanning.devTest.quality.tooBlurry" = "слишком размыто";
+"scanning.devTest.skipped" = "Распознавание пропущено: кадр слишком размыт";
+"scanning.devTest.ocr" = "Текст (OCR)";
+"scanning.devTest.barcodes" = "Штрих-коды";
+"scanning.devTest.nothing" = "Ничего не найдено";
+"scanning.devTest.hash" = "Хэш изображения";
 "scanning.recent" = "Последние обнаружения";
 "scanning.empty" = "Пока ничего не обнаружено";
 
@@ -107,3 +124,9 @@
 "source.bleAIPhoto" = "BLE-снимок";
 "source.rtspFrame" = "кадр потока";
 "source.wifiSyncedPhoto" = "синхронизированное фото";
+
+/* Frame filter verdicts (Level 1 pipeline) */
+"frame.keep" = "Сохранено как наблюдение";
+"frame.rejectedBlurry" = "Отброшено: кадр слишком размыт";
+"frame.rejectedDuplicate" = "Отброшено: повтор недавнего кадра";
+"frame.rejectedNoSignal" = "Отброшено: нет текста и штрих-кодов";

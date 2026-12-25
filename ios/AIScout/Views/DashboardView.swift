@@ -36,7 +36,9 @@ struct DashboardView: View {
             LabeledContent(L10n.t("dashboard.battery"), value: batteryText)
             // SPEC §2: show the truth about continuous capture — Phase 3.
             LabeledContent(L10n.t("dashboard.capture"),
-                           value: L10n.t("dashboard.capture.off"))
+                           value: L10n.t(app.capture.isContinuousCaptureAvailable
+                                         ? "dashboard.capture.on"
+                                         : "dashboard.capture.off"))
         }
     }
 
