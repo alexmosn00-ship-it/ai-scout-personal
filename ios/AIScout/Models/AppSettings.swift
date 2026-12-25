@@ -27,11 +27,9 @@ final class AppSettings {
 
     // MARK: SPEC §9 — API budget
 
-    /// Hard monthly cap for paid cloud calls (default €5).
+    /// Hard monthly cap for paid cloud calls (default €5). Spending is
+    /// tracked in `APIUsageRecord`; paid calls stop when it is reached.
     var monthlyBudgetEUR: Double
-    /// TODO(Phase 4/5): track actual spending + response cache + request
-    /// deduplication here or in a companion model; degrade to local-only
-    /// when the budget is exhausted.
     var aiModeRaw: String
     var voiceEnabled: Bool
 
@@ -43,7 +41,61 @@ final class AppSettings {
 
     var currencyCode: String
 
+    // MARK: Added in Phases 3–7 (declaration defaults = lightweight
+    // SwiftData migration for existing installs)
+
+    /// `CaptureMode` raw value (DECISIONS D-04).
+    var captureModeRaw: String = CaptureMode.liveStream.rawValue
+    /// Push-to-talk voice commands (SPEC §7).
+    var voiceCommandsEnabled: Bool = true
+    /// eBay site for searches (DECISIONS D-11), e.g. "EBAY_DE".
+    var ebayMarketplaceID: String = "EBAY_DE"
+    /// Selling costs per marketplace (SPEC §6, DECISIONS D-14).
+    var ebayFeePercent: Double = 11
+    var ebayFixedFee: Double = 0.35
+    var brickLinkFeePercent: Double = 6
+    var cardmarketFeePercent: Double = 5
+    var shippingCostEUR: Double = 4.5
+    var otherCostsEUR: Double = 0
+    /// OpenAI model + its prices in EUR per 1M tokens (DECISIONS D-10).
+    var openAIModel: String = "gpt-4.1-mini"
+    var openAIInputPricePerMillion: Double = 0.40
+    var openAIOutputPricePerMillion: Double = 1.60
+    /// Cloud re-check for locally confident items worth at least this
+    /// (SPEC §4 "particularly valuable", DECISIONS D-15).
+    var cloudCheckValueThresholdEUR: Double = 100
+
     // MARK: Typed accessors (raw storage is String for Codable enums)
+
+    var captureMode: CaptureMode {
+        get { CaptureMode(rawValue: captureModeRaw) ?? .liveStream }
+        set { captureModeRaw = newValue.rawValue }
+    }
+
+    /// Selling costs for the marketplace an estimate came from.
+    func costModel(for marketplace: String) -> CostModel {
+        let lower = marketplace.lowercased()
+        if lower.contains("bricklink") {
+            return CostModel(feePercent: brickLinkFeePercent, fixedFee: 0,
+                             shipping: shippingCostEUR, other: otherCostsEUR)
+        }
+        if lower.contains("cardmarket") {
+            return CostModel(feePercent: cardmarketFeePercent, fixedFee: 0,
+                             shipping: shippingCostEUR, other: otherCostsEUR)
+        }
+        return CostModel(feePercent: ebayFeePercent, fixedFee: ebayFixedFee,
+                         shipping: shippingCostEUR, other: otherCostsEUR)
+    }
+
+    /// Whether a marketplace (by client name) is switched on.
+    func isMarketplaceEnabled(_ name: String) -> Bool {
+        switch name.lowercased() {
+        case "ebay": return marketplaceEbayEnabled
+        case "bricklink": return marketplaceBricklinkEnabled
+        case "cardmarket": return marketplaceCardmarketEnabled
+        default: return false
+        }
+    }
 
     var aiMode: AIMode {
         get { AIMode(rawValue: aiModeRaw) ?? .hybrid }
@@ -74,7 +126,7 @@ final class AppSettings {
          aiMode: AIMode = .hybrid,
          voiceEnabled: Bool = true,
          marketplaceEbayEnabled: Bool = true,
-         marketplaceBricklinkEnabled: Bool = false,
+         marketplaceBricklinkEnabled: Bool = true,
          marketplaceCardmarketEnabled: Bool = false,
          currencyCode: String = "EUR") {
         self.settingsKey = settingsKey

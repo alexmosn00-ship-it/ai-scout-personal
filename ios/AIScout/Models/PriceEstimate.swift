@@ -42,6 +42,13 @@ final class PriceEstimate {
     var riskRaw: String
     /// Human-readable caveat for uncertain numbers (SPEC §5).
     var note: String?
+    /// Cheapest / dearest comparable used (after outlier trimming).
+    var lowPrice: Double?
+    var highPrice: Double?
+    /// Spread of comparables (IQR / median).
+    var dispersion: Double = 0
+    /// Where the purchase price came from: "tag", "voice", "manual".
+    var purchasePriceSource: String?
 
     var observation: ProductObservation?
 
@@ -73,6 +80,17 @@ final class PriceEstimate {
             marketplaceFees: marketplaceFees,
             shippingCosts: shippingCosts,
             otherCosts: otherCosts)
+    }
+
+    /// Profit if the item were free — upper bound while the purchase price
+    /// is unknown (DECISIONS D-13).
+    var potentialProfit: Double {
+        expectedResalePrice - marketplaceFees - shippingCosts - otherCosts
+    }
+
+    /// Highest purchase price that still leaves `targetProfit`.
+    func maxPurchasePrice(targetProfit: Double) -> Double {
+        potentialProfit - targetProfit
     }
 
     /// ROI percent per SPEC §6, or nil when the purchase price is unknown or
@@ -110,6 +128,10 @@ final class PriceEstimate {
         self.comparableCount = comparableCount
         self.riskRaw = riskLevel.rawValue
         self.note = note
+        self.lowPrice = nil
+        self.highPrice = nil
+        self.dispersion = 0
+        self.purchasePriceSource = nil
         self.observation = nil
     }
 }

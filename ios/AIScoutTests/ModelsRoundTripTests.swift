@@ -182,11 +182,29 @@ final class ModelsRoundTripTests: XCTestCase {
         observation.updateRecommendation(thresholds: OpportunityThresholds())
         XCTAssertNil(observation.recommendation)
 
-        // Even with a previously stored decision, missing price data clears it.
-        observation.recommendation = .notify
-        observation.priceEstimate = PriceEstimate(expectedResalePrice: 50) // purchase unknown
+    }
+
+    func testUnknownPurchasePriceJudgedOnPotentialProfit() {
+        // DECISIONS D-13: at a flea market the price is usually unknown, so
+        // the item is judged on what it could earn if bought cheaply.
+        let observation = ProductObservation(source: .manual)
+        observation.identification = ProductIdentification(productName: "X", confidence: 0.9)
+        observation.priceEstimate = PriceEstimate(expectedResalePrice: 50,
+                                                  marketplaceFees: 5,
+                                                  shippingCosts: 4.5) // purchase unknown
         observation.updateRecommendation(thresholds: OpportunityThresholds())
-        XCTAssertNil(observation.recommendation)
+        XCTAssertEqual(observation.recommendation, .notify)
+
+        observation.priceEstimate = PriceEstimate(expectedResalePrice: 8, shippingCosts: 4.5)
+        observation.updateRecommendation(thresholds: OpportunityThresholds())
+        XCTAssertEqual(observation.recommendation, .ignore)
+    }
+
+    func testUncertainIdentificationWithoutPriceAsksForCloserLook() {
+        let observation = ProductObservation(source: .rtspFrame)
+        observation.identification = ProductIdentification(productName: "?", confidence: 0.3)
+        observation.updateRecommendation(thresholds: OpportunityThresholds())
+        XCTAssertEqual(observation.recommendation, .inspectCloser)
     }
 
     // MARK: Price evidence (SPEC §5: asking prices are never confirmed)
@@ -253,7 +271,7 @@ final class ModelsRoundTripTests: XCTestCase {
         XCTAssertEqual(settings.aiMode, .hybrid)
         XCTAssertTrue(settings.voiceEnabled)
         XCTAssertTrue(settings.marketplaceEbayEnabled)
-        XCTAssertFalse(settings.marketplaceBricklinkEnabled)
+        XCTAssertTrue(settings.marketplaceBricklinkEnabled)    // DECISIONS D-16
         XCTAssertFalse(settings.marketplaceCardmarketEnabled)
         XCTAssertEqual(settings.currencyCode, "EUR")
         XCTAssertEqual(settings.thresholds, OpportunityThresholds())

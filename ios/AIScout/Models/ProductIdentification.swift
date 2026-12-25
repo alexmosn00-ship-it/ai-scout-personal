@@ -31,6 +31,12 @@ final class ProductIdentification {
     var completeness: String?
     /// 0…1 identification confidence (SPEC §6).
     var confidence: Double
+    /// `ProductCategory` raw value (routes marketplaces).
+    var categoryKey: String?
+    /// Valid EAN/UPC barcode, when read.
+    var gtin: String?
+    /// Text used for marketplace searches.
+    var searchQuery: String?
     var engineRaw: String
 
     var observation: ProductObservation?
@@ -38,6 +44,45 @@ final class ProductIdentification {
     var engine: IdentificationEngine {
         get { IdentificationEngine(rawValue: engineRaw) ?? .localVision }
         set { engineRaw = newValue.rawValue }
+    }
+
+    var productCategory: ProductCategory {
+        categoryKey.flatMap(ProductCategory.init(rawValue:)) ?? .other
+    }
+
+    /// Creates a persisted identification from a draft.
+    convenience init(draft: IdentificationDraft) {
+        self.init(category: draft.category.rawValue,
+                  brand: draft.brand,
+                  productName: draft.productName,
+                  model: draft.model,
+                  sku: draft.sku,
+                  approximateAge: draft.approximateAge,
+                  condition: draft.condition,
+                  completeness: draft.completeness,
+                  confidence: draft.confidence,
+                  engine: draft.engine)
+        categoryKey = draft.category.rawValue
+        gtin = draft.gtin
+        searchQuery = draft.searchQuery
+    }
+
+    /// Back to a draft (for price research / cloud re-check).
+    var draft: IdentificationDraft {
+        var draft = IdentificationDraft()
+        draft.category = productCategory
+        draft.brand = brand
+        draft.productName = productName
+        draft.model = model
+        draft.sku = sku
+        draft.gtin = gtin
+        draft.approximateAge = approximateAge
+        draft.condition = condition
+        draft.completeness = completeness
+        draft.confidence = confidence
+        draft.engine = engine
+        draft.searchQuery = searchQuery
+        return draft
     }
 
     /// Compact human label for lists, e.g. "Nintendo Game Boy DMG-01".
@@ -73,6 +118,9 @@ final class ProductIdentification {
         self.condition = condition
         self.completeness = completeness
         self.confidence = confidence
+        self.categoryKey = nil
+        self.gtin = nil
+        self.searchQuery = nil
         self.engineRaw = engine.rawValue
         self.observation = nil
     }

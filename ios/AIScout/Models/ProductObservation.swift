@@ -58,6 +58,11 @@ final class ProductObservation {
     var recognizedText: String?
     /// Decoded barcode/QR payloads (EAN, UPC, …) for product lookup.
     var barcodePayloads: [String] = []
+    /// Price research could not run yet (offline / glasses Wi-Fi active);
+    /// retried when the network returns (research §5 batched layer).
+    var isPricePending: Bool = false
+    /// Spoken/notified text of the last announcement (for "повтори").
+    var announcement: String?
 
     var session: ScanSession?
 
@@ -100,18 +105,30 @@ final class ProductObservation {
         self.perceptualHash = nil
         self.recognizedText = nil
         self.barcodePayloads = []
+        self.isPricePending = false
+        self.announcement = nil
         self.identification = nil
         self.priceEstimate = nil
     }
 
     /// Recomputes and stores the SPEC §8 decision snapshot from the current
-    /// identification + price data. Called by Phase 4–6 logic once those
-    /// are filled in; clears the snapshot while no price data exists.
+    /// identification + price data.
+    ///
+    /// - No price data but a weak identification → `.inspectCloser`.
+    /// - Purchase price unknown → judged on the potential profit (the item
+    ///   for free) without ROI; the voice then says the maximum price worth
+    ///   paying (DECISIONS D-13).
     func updateRecommendation(thresholds: OpportunityThresholds) {
-        guard let price = priceEstimate, let profit = price.netProfit else {
-            recommendationRaw = nil
+        guard let price = priceEstimate else {
+            if let confidence = identification?.confidence,
+               confidence < thresholds.uncertainIdentificationConfidence {
+                recommendationRaw = OpportunityPriority.inspectCloser.rawValue
+            } else {
+                recommendationRaw = nil
+            }
             return
         }
+        let profit = price.netProfit ?? price.potentialProfit
         recommendationRaw = OpportunityEvaluator
             .evaluate(netProfit: profit,
                       roiPercent: price.roiPercent,
