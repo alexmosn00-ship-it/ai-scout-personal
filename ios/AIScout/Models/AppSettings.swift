@@ -51,8 +51,10 @@ final class AppSettings {
     /// eBay site for searches (DECISIONS D-11), e.g. "EBAY_DE".
     var ebayMarketplaceID: String = "EBAY_DE"
     /// Selling costs per marketplace (SPEC §6, DECISIONS D-14).
-    var ebayFeePercent: Double = 11
-    var ebayFixedFee: Double = 0.35
+    // Owner sells on eBay.de as a private person: no final-value fee and
+    // no per-order fee (DECISIONS D-14). Business sellers: ~11 % + 0.35.
+    var ebayFeePercent: Double = 0
+    var ebayFixedFee: Double = 0
     var brickLinkFeePercent: Double = 6
     var cardmarketFeePercent: Double = 5
     var shippingCostEUR: Double = 4.5

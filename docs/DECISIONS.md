@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | D-01 ⚠ | CY03 | iPhone network mode for live video | Glasses' own hotspot (AP) | OPEN |
 | D-02 | CY03 | How to decode the RTSP stream | Own RTSP client + VideoToolbox | OPEN |
-| D-03 ⚠ | CY03 | Joining the glasses' Wi-Fi | Manual join by default; in-app join with a paid account | OPEN |
+| D-03 ⚠ | CY03 | Joining the glasses' Wi-Fi | Manual join (no paid Apple account) | CONFIRMED |
 | D-04 | CY03 | Default capture source | Live stream; BLE photo as fallback | OPEN |
 | D-05 ⚠ | App | Keep scanning with the phone locked | Background audio + BLE modes, silent keep-alive | OPEN |
 | D-06 | CY03 | Which video frames to analyse | Keyframes (IDR) only | OPEN |
@@ -28,7 +28,7 @@
 | D-11 | Phase 5 | eBay data source | Browse API, active listings, EBAY_DE | OPEN |
 | D-12 | Phase 5 | Asking price → expected sale price | × 0.85 | OPEN |
 | D-13 | Phase 6 | Purchase price usually unknown | Judge on potential profit; say "worth buying up to …" | OPEN |
-| D-14 | Phase 6 | Fee/shipping defaults | eBay 11 % + €0.35, BrickLink 6 %, shipping €4.50 | OPEN |
+| D-14 | Phase 6 | Fee/shipping defaults | eBay 0 % (private seller), BrickLink 6 %, shipping €4.50 | CHANGED |
 | D-15 | Phase 4 | When to re-check a confident item in the cloud | Expected resale ≥ €100 | OPEN |
 | D-16 | Phase 5 | BrickLink on by default? | Yes (needs keys to do anything) | OPEN |
 | D-17 ⚠ | Phase 7 | Which microphone for voice commands | iPhone mic, push-to-talk | OPEN |
@@ -90,7 +90,11 @@
   the Hotspot Configuration capability.
 - **Alternatives.** With a paid Apple Developer account: uncomment the
   `entitlements:` block in `ios/project.yml` → one-tap join.
-- **Question for you.** Do you sign with a paid account?
+- **Owner's answer (CONFIRMED).** No paid Apple Developer account → manual
+  join stays; the entitlement stays commented out. Consequences of free
+  signing: install via Xcode with a free Apple ID ("Personal Team"); the app
+  must be re-installed from Xcode every 7 days; background modes, Bluetooth,
+  microphone and Keychain work normally.
 - **Change in.** `ios/project.yml` (entitlements block), `GlassesWiFi.join`.
 
 ### D-04 Default capture source — live stream
@@ -239,10 +243,11 @@
 - **Change in.** `ProductObservation.updateRecommendation`.
 
 ### D-14 Fee defaults
-- **Chosen.** eBay 11 % + €0.35 per sale, BrickLink 6 %, Cardmarket 5 %,
-  shipping paid by you €4.50, other €0. Private (non-business) sellers on
-  eBay.de may pay no final-value fee at all — check your account and, if so,
-  set eBay to 0 % (that makes many more items worth announcing).
+- **Originally chosen.** eBay 11 % + €0.35 per sale (business-seller rate).
+- **Owner's answer (CHANGED).** The owner sells on eBay.de as a private
+  person → eBay defaults are now 0 % and €0 per sale. BrickLink 6 %,
+  Cardmarket 5 %, shipping paid by you €4.50, other €0 are unchanged.
+  If you ever register as a business seller, set ~11 % + €0.35 again.
 - **Change in.** Settings → «Комиссии и доставка».
 
 ### D-23 ROI > 100 % inside the €5–15 band
