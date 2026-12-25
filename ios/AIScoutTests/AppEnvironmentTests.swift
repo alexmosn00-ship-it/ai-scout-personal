@@ -62,8 +62,10 @@ final class AppEnvironmentTests: XCTestCase {
         UIImage(cgImage: image).pngData()!
     }
 
-    private func makeApp(capture: ImageCapturing = CaptureService()) -> AppEnvironment {
-        AppEnvironment(inMemory: true, capture: capture)
+    // Default arguments are evaluated outside the main actor, so the
+    // @MainActor CaptureService is created inside the body instead.
+    private func makeApp(capture: ImageCapturing? = nil) -> AppEnvironment {
+        AppEnvironment(inMemory: true, capture: capture ?? CaptureService())
     }
 
     func testBlurryFrameIsRejectedAndLeavesNoTrace() async throws {
