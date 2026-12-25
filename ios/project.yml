@@ -1,4 +1,4 @@
-# AI Scout — XcodeGen manifest (Phase 2 foundation scaffold).
+# AI Scout — XcodeGen manifest.
 #
 # Regenerate the Xcode project after any change to this file:
 #   cd ios && xcodegen generate
@@ -49,8 +49,27 @@ targets:
           - UIInterfaceOrientationPortrait
         # User-facing permission text — Russian per AGENTS.md.
         NSBluetoothAlwaysUsageDescription: "Приложение использует Bluetooth для подключения к смарт-очкам CY03: состояние устройства и управление съёмкой."
+        NSLocalNetworkUsageDescription: "Приложение получает видео и фото с очков CY03 по их собственной сети Wi-Fi."
+        NSMicrophoneUsageDescription: "Микрофон нужен для голосовых команд: «проанализируй», «сохрани», «цена 15»."
+        NSSpeechRecognitionUsageDescription: "Голосовые команды распознаются на этом iPhone."
         ITSAppUsesNonExemptEncryption: false
-        # TODO(Phase 3, Wi-Fi join + RTSP): add NSLocalNetworkUsageDescription.
+        # The glasses' media server is plain HTTP on a private address.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Keep scanning with the screen locked (DECISIONS D-05):
+        # BLE link to the glasses + silent audio keep-alive / speech.
+        UIBackgroundModes:
+          - bluetooth-central
+          - audio
+    # Joining the glasses' Wi-Fi from inside the app needs the "Hotspot
+    # Configuration" capability, which free (Personal Team) signing does not
+    # offer — so it is OFF by default and the app asks the user to join the
+    # glasses' network in iOS Settings instead (DECISIONS D-03). With a paid
+    # Apple Developer account, uncomment these lines and regenerate:
+    # entitlements:
+    #   path: AIScout/Support/AIScout.entitlements
+    #   properties:
+    #     com.apple.developer.networking.HotspotConfiguration: true
 
   AIScoutTests:
     type: bundle.unit-test

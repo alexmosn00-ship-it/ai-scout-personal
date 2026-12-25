@@ -10,8 +10,8 @@ final class BluetoothServiceTests: XCTestCase {
         let service = BluetoothService()
         XCTAssertEqual(service.state, .idle)
         XCTAssertEqual(service.deviceInfo, GlassesDeviceInfo.empty)
-        // SPEC §2: never claim continuous capture before it exists.
-        XCTAssertFalse(service.liveCaptureActive)
+        // No link → no commands can be sent to the glasses.
+        XCTAssertFalse(service.isLinkReady)
     }
 
     func testSystemStateMapping() {

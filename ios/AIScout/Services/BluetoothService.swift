@@ -11,71 +11,110 @@ enum GlassesConnectionState: String, Equatable, CaseIterable {
     case scanning
     case connecting
     case connected
-    /// Link lost after being connected.
+    /// Link lost after being connected (auto-reconnect is pending).
     case disconnected
     case poweredOff
     case unsupported
     case unauthorized
 }
 
-/// Device facts mirrored from the glasses over BLE. Values stay empty until
-/// the real EyeVue protocol is implemented (Phase 3+).
+/// Device facts mirrored from the glasses over BLE.
 struct GlassesDeviceInfo: Equatable {
-    var name: String?
-    var batteryPercent: Int?
-    var firmwareVersion: String?
+    var name: String? = nil
+    var batteryPercent: Int? = nil
+    var isCharging = false
+    var firmwareVersion: String? = nil
+    /// Model family code from the 0x64 reply, e.g. "TK8" (selects the
+    /// Wi-Fi media profile, see `EyeVueMediaProfile`).
+    var project: String? = nil
+    /// Photos/videos stored on the glasses.
+    var mediaCount: Int? = nil
 
-    static let empty = GlassesDeviceInfo(name: nil, batteryPercent: nil, firmwareVersion: nil)
+    static let empty = GlassesDeviceInfo()
 }
 
-/// CoreBluetooth (BLE GATT) connection manager for the CY03 glasses.
+/// Result of asking the glasses to start their Wi-Fi hotspot.
+enum GlassesHotspotStart: Equatable {
+    case ssid(String)
+    /// Refused: battery too low (≤ ~19 %) or the camera is busy.
+    case refused
+    case noAnswer
+    case notConnected
+}
+
+/// CoreBluetooth (BLE GATT) link to the CY03 glasses, speaking the
+/// reverse-engineered EyeVue protocol (`EyeVueProtocol`).
 ///
-/// Phase 2 STUB — deliberately skeletal:
-/// - only the `CBCentralManager` system-state lifecycle is wired;
-/// - the reverse-engineered "EyeVue" GATT protocol is NOT implemented yet.
+/// - Scans for the vendor service `AA12` (or a known EyeVue-family name),
+///   connects, subscribes to `AA14` (control) and `AA15` (photo stream).
+/// - On connect: sets the clock, reads model/project, battery, firmware and
+///   media count; polls the battery every minute.
+/// - Remembers the glasses and reconnects automatically after a drop
+///   (iOS keeps a pending `connect` alive indefinitely, also in background
+///   with the `bluetooth-central` mode).
 ///
-/// TODO(Phase 3+): implement the EyeVue protocol on top of this service
-/// (docs/RESEARCH-CY03.md §4):
-/// - scan for the vendor 128-bit service UUIDs (read them off the actual
-///   unit — CY03 is white-label, firmware varies),
-/// - connect, discover characteristics, speak frames `0xAB 0x55 …` out /
-///   `0xAC 0x55 …` in, CRC = (cmd + Σpayload) & 0xFF,
-/// - poll battery / media count / storage / firmware version,
-/// - send photo, video and live-stream trigger commands,
-/// - fill `deviceInfo` and set `liveCaptureActive` from real data.
-final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelegate {
+/// Threading: the central uses the main queue, and every async API is
+/// `@MainActor`, so continuations are only touched on the main thread.
+///
+/// Unverified on real hardware — see docs/TEST-PLAN.md HW-01…HW-04.
+final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     /// Overall connection state for the UI.
     @Published private(set) var state: GlassesConnectionState = .idle
-    /// Battery/device facts; empty until Phase 3+ fills them.
+    /// Battery/device facts; empty until the glasses answer.
     @Published private(set) var deviceInfo = GlassesDeviceInfo.empty
-    /// SPEC §2: the UI must clearly show whether continuous capture is
-    /// ACTUALLY active. Stays false until the Phase 3 RTSP pipeline exists —
-    /// never pretend a live stream is running.
-    @Published private(set) var liveCaptureActive = false
+
+    /// Advertised names of EyeVue-family glasses (used when the vendor
+    /// service UUID is not in the advertisement).
+    static let knownNamePrefixes = ["CY0", "EYEVUE", "HEYCYAN", "AG19", "M89", "E09"]
+
+    private static let lastPeripheralKey = "glasses.lastPeripheralID"
+    private static let photoTimeout: TimeInterval = 8
+    private static let hotspotTimeout: TimeInterval = 15
 
     private var central: CBCentralManager?
+    private var peripheral: CBPeripheral?
+    private var writeCharacteristic: CBCharacteristic?
+    private var decoder = EyeVueFrameDecoder()
+    private var photoAssembler = EyeVuePhotoAssembler()
+    private var wantsScan = false
+    private var userDisconnected = false
+    private var batteryTimer: Timer?
 
-    /// Begin looking for the glasses. Creating CBCentralManager triggers
-    /// the system Bluetooth permission prompt on first use; until it reports
-    /// `.poweredOn`, this just waits for the delegate callback.
+    private var photoContinuation: CheckedContinuation<Data?, Never>?
+    private var photoToken = UUID()
+    private var hotspotContinuation: CheckedContinuation<GlassesHotspotStart, Never>?
+    private var hotspotToken = UUID()
+
+    /// True when commands can be sent.
+    var isLinkReady: Bool { state == .connected && writeCharacteristic != nil }
+
+    // MARK: - Public control
+
+    /// Connects to the remembered glasses, or scans for new ones. Creating
+    /// the central triggers the system Bluetooth permission prompt.
     func startScan() {
-        if central == nil { central = CBCentralManager(delegate: self, queue: nil) }
-        guard central?.state == .poweredOn else { return }
-        if state == .scanning { return }
-        state = .scanning
-        // TODO(Phase 3+): central?.scanForPeripherals(withServices: [EyeVue
-        // service UUIDs]) and connect on discovery.
+        userDisconnected = false
+        wantsScan = true
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: nil)
+            return // continues in centralManagerDidUpdateState
+        }
+        beginConnecting()
     }
 
     /// Stops an in-progress scan.
     func stopScan() {
+        wantsScan = false
         central?.stopScan()
         if state == .scanning { state = .ready }
     }
 
-    /// Drops the (future) peripheral link. TODO(Phase 3+):
-    /// `cancelPeripheralConnection(_:)` for the stored peripheral.
+    /// Drops the link and forgets nothing (the next `startScan` reconnects).
     func disconnect() {
+        userDisconnected = true
+        wantsScan = false
+        central?.stopScan()
+        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         switch state {
         case .connected, .connecting:
             state = .disconnected
@@ -85,11 +124,71 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
             break
         }
         deviceInfo = .empty
+        stopBatteryPolling()
+        failPendingRequests()
     }
 
-    /// Pure CoreBluetooth system-state mapping — unit-tested without any
-    /// Bluetooth hardware. `scanning`/`connecting`/`connected` are never
-    /// clobbered by a repeated system-state callback.
+    /// Requests the low-res AI photo streamed over BLE (~320×180).
+    @MainActor
+    func requestStreamedPhoto() async -> Data? {
+        guard isLinkReady, photoContinuation == nil else { return nil }
+        return await withCheckedContinuation { continuation in
+            photoContinuation = continuation
+            let token = UUID()
+            photoToken = token
+            photoAssembler.reset()
+            send(EyeVueProtocol.takeStreamedPhoto())
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.photoTimeout) { [weak self] in
+                guard let self, self.photoToken == token else { return }
+                switch self.photoAssembler.finish() {
+                case let .complete(data): self.resumePhoto(data)
+                case let .incomplete(data): self.resumePhoto(data)
+                }
+            }
+        }
+    }
+
+    /// Full-resolution shutter: the photo is saved on the glasses and comes
+    /// in with the next Wi-Fi sync.
+    func takeSavedPhoto() {
+        guard isLinkReady else { return }
+        send(EyeVueProtocol.takeSavedPhoto())
+    }
+
+    /// Asks the glasses to start their hotspot (live video or media sync)
+    /// and waits for its SSID.
+    @MainActor
+    func startHotspot(live: Bool) async -> GlassesHotspotStart {
+        guard isLinkReady else { return .notConnected }
+        guard hotspotContinuation == nil else { return .noAnswer }
+        return await withCheckedContinuation { continuation in
+            hotspotContinuation = continuation
+            let token = UUID()
+            hotspotToken = token
+            send(live ? EyeVueProtocol.startLiveHotspot() : EyeVueProtocol.startMediaHotspot())
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hotspotTimeout) { [weak self] in
+                guard let self, self.hotspotToken == token else { return }
+                self.resumeHotspot(.noAnswer)
+            }
+        }
+    }
+
+    /// Ends live/media Wi-Fi mode on the glasses (files are kept).
+    func endHotspot() {
+        guard isLinkReady else { return }
+        send(EyeVueProtocol.endWifiKeepFiles())
+    }
+
+    func refreshStatus() {
+        guard isLinkReady else { return }
+        send(EyeVueProtocol.getBattery())
+        send(EyeVueProtocol.getMediaCount())
+    }
+
+    // MARK: - Pure state mapping (unit-tested)
+
+    /// CoreBluetooth system-state mapping. `scanning`/`connecting`/
+    /// `connected` are never clobbered by a repeated system-state callback.
     func applySystemState(_ managerState: CBManagerState) {
         switch managerState {
         case .poweredOn:
@@ -107,19 +206,232 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
         }
     }
 
+    /// Applies one decoded control frame to `deviceInfo` and pending
+    /// requests. Internal for unit tests.
+    func handle(_ frame: EyeVueFrame) {
+        if let battery = EyeVueProtocol.battery(from: frame) {
+            deviceInfo.batteryPercent = battery.percent
+            deviceInfo.isCharging = battery.isCharging
+        }
+        if let project = EyeVueProtocol.project(from: frame) {
+            deviceInfo.project = project
+        }
+        if let info = EyeVueProtocol.deviceInfo(from: frame) {
+            deviceInfo.firmwareVersion = info.bluetoothVersion
+        }
+        if let count = EyeVueProtocol.mediaCount(from: frame) {
+            deviceInfo.mediaCount = count
+        }
+        if let ssid = EyeVueProtocol.hotspotSSID(from: frame) {
+            resumeHotspot(.ssid(ssid))
+        } else if EyeVueProtocol.isWifiRefusal(frame), hotspotContinuation != nil {
+            // A name right behind the refusal wins: wait a moment.
+            let token = hotspotToken
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.hotspotToken == token else { return }
+                self.resumeHotspot(.refused)
+            }
+        }
+    }
+
     /// Test seam: force a state without Bluetooth hardware.
     func _testSetState(_ newState: GlassesConnectionState) {
         state = newState
+    }
+
+    /// Whether a discovered peripheral looks like EyeVue-family glasses.
+    static func isGlasses(name: String?, advertisedServices: [CBUUID]) -> Bool {
+        if advertisedServices.contains(CBUUID(string: EyeVueProtocol.serviceUUID)) { return true }
+        guard let upper = name?.uppercased() else { return false }
+        return knownNamePrefixes.contains { upper.hasPrefix($0) || upper.contains($0) }
+    }
+
+    // MARK: - Connection flow
+
+    private func beginConnecting() {
+        guard let central, central.state == .poweredOn, wantsScan else { return }
+        if state == .connected || state == .connecting { return }
+
+        // 1. Remembered glasses: connect directly (no scan needed).
+        if let stored = UserDefaults.standard.string(forKey: Self.lastPeripheralKey),
+           let id = UUID(uuidString: stored),
+           let known = central.retrievePeripherals(withIdentifiers: [id]).first {
+            connect(known)
+            return
+        }
+        // 2. Already connected at the system level (e.g. paired for audio).
+        let service = CBUUID(string: EyeVueProtocol.serviceUUID)
+        if let linked = central.retrieveConnectedPeripherals(withServices: [service]).first {
+            connect(linked)
+            return
+        }
+        // 3. Scan. Many units do not advertise the vendor service, so scan
+        //    unfiltered and match by service or name.
+        state = .scanning
+        central.scanForPeripherals(withServices: nil,
+                                   options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+    }
+
+    private func connect(_ target: CBPeripheral) {
+        central?.stopScan()
+        peripheral = target
+        target.delegate = self
+        state = .connecting
+        deviceInfo.name = target.name
+        central?.connect(target, options: nil)
+    }
+
+    private func send(_ data: Data) {
+        guard let peripheral, let characteristic = writeCharacteristic else { return }
+        let type: CBCharacteristicWriteType =
+            characteristic.properties.contains(.write) ? .withResponse : .withoutResponse
+        peripheral.writeValue(data, for: characteristic, type: type)
+    }
+
+    private func linkUp() {
+        state = .connected
+        if let id = peripheral?.identifier.uuidString {
+            UserDefaults.standard.set(id, forKey: Self.lastPeripheralKey)
+        }
+        decoder.reset()
+        photoAssembler.reset()
+        send(EyeVueProtocol.setTime())
+        send(EyeVueProtocol.getCustomer())
+        send(EyeVueProtocol.getBattery())
+        send(EyeVueProtocol.getDeviceInfo())
+        send(EyeVueProtocol.getMediaCount())
+        startBatteryPolling()
+    }
+
+    private func startBatteryPolling() {
+        stopBatteryPolling()
+        batteryTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.send(EyeVueProtocol.getBattery())
+        }
+    }
+
+    private func stopBatteryPolling() {
+        batteryTimer?.invalidate()
+        batteryTimer = nil
+    }
+
+    private func resumePhoto(_ data: Data?) {
+        photoToken = UUID()
+        let continuation = photoContinuation
+        photoContinuation = nil
+        continuation?.resume(returning: data)
+    }
+
+    private func resumeHotspot(_ result: GlassesHotspotStart) {
+        hotspotToken = UUID()
+        let continuation = hotspotContinuation
+        hotspotContinuation = nil
+        continuation?.resume(returning: result)
+    }
+
+    private func failPendingRequests() {
+        resumePhoto(nil)
+        resumeHotspot(.notConnected)
     }
 
     // MARK: - CBCentralManagerDelegate
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         applySystemState(central.state)
+        if central.state == .poweredOn {
+            beginConnecting()
+        } else {
+            writeCharacteristic = nil
+            failPendingRequests()
+        }
     }
 
-    // TODO(Phase 3+): centralManager(_:didDiscover:advertisementData:rssi:),
-    // centralManager(_:didConnect:),
-    // centralManager(_:didDisconnectPeripheral:error:), characteristic
-    // discovery, and the EyeVue frame protocol handlers.
+    func centralManager(_ central: CBCentralManager,
+                        didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any],
+                        rssi RSSI: NSNumber) {
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
+        guard Self.isGlasses(name: name, advertisedServices: services) else { return }
+        connect(peripheral)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.discoverServices([CBUUID(string: EyeVueProtocol.serviceUUID)])
+    }
+
+    func centralManager(_ central: CBCentralManager,
+                        didFailToConnect peripheral: CBPeripheral,
+                        error: Error?) {
+        state = .disconnected
+        // Forget a stale remembered device and fall back to scanning.
+        UserDefaults.standard.removeObject(forKey: Self.lastPeripheralKey)
+        if !userDisconnected { beginConnecting() }
+    }
+
+    func centralManager(_ central: CBCentralManager,
+                        didDisconnectPeripheral peripheral: CBPeripheral,
+                        error: Error?) {
+        writeCharacteristic = nil
+        stopBatteryPolling()
+        failPendingRequests()
+        state = .disconnected
+        // Auto-reconnect: a pending connect never times out on iOS.
+        if !userDisconnected {
+            central.connect(peripheral, options: nil)
+            state = .connecting
+        }
+    }
+
+    // MARK: - CBPeripheralDelegate
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let service = peripheral.services?.first(where: {
+            $0.uuid == CBUUID(string: EyeVueProtocol.serviceUUID)
+        }) else {
+            // Not EyeVue after all.
+            central?.cancelPeripheralConnection(peripheral)
+            return
+        }
+        peripheral.discoverCharacteristics([
+            CBUUID(string: EyeVueProtocol.commandWriteUUID),
+            CBUUID(string: EyeVueProtocol.commandNotifyUUID),
+            CBUUID(string: EyeVueProtocol.photoNotifyUUID),
+        ], for: service)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral,
+                    didDiscoverCharacteristicsFor service: CBService,
+                    error: Error?) {
+        for characteristic in service.characteristics ?? [] {
+            switch characteristic.uuid {
+            case CBUUID(string: EyeVueProtocol.commandWriteUUID):
+                writeCharacteristic = characteristic
+            case CBUUID(string: EyeVueProtocol.commandNotifyUUID),
+                 CBUUID(string: EyeVueProtocol.photoNotifyUUID):
+                peripheral.setNotifyValue(true, for: characteristic)
+            default:
+                break
+            }
+        }
+        if writeCharacteristic != nil { linkUp() }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral,
+                    didUpdateValueFor characteristic: CBCharacteristic,
+                    error: Error?) {
+        guard let value = characteristic.value else { return }
+        switch characteristic.uuid {
+        case CBUUID(string: EyeVueProtocol.commandNotifyUUID):
+            for frame in decoder.append(value) { handle(frame) }
+        case CBUUID(string: EyeVueProtocol.photoNotifyUUID):
+            switch photoAssembler.append(value) {
+            case let .complete(data)?: resumePhoto(data)
+            case let .incomplete(data)?: resumePhoto(data)
+            case nil: break
+            }
+        default:
+            break
+        }
+    }
 }
