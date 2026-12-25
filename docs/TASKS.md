@@ -34,7 +34,7 @@
 >
 > **Status: DONE.** Builds and runs on Mac (Xcode), 52/52 tests pass. On-device P2P checklist deferred to CY03 hardware testing.
 
-## Phase 3 - Local image processing (current)
+## Phase 3 - Local image processing
 
 - [x] Vision OCR (`VNRecognizeTextRequest`) - read labels, price tags, printed text. (`.accurate`, ru-RU + en-US filtered against `supportedRecognitionLanguages()`.)
 - [x] Vision barcode detection (`VNDetectBarcodesRequest`) - read barcodes / QR codes. (EAN-13/8, UPC-E, Code 128/39, QR, DataMatrix in one Vision pass with OCR.)
@@ -46,28 +46,47 @@
 - [x] Capture indicator reads `ImageCapturing.isContinuousCaptureAvailable` (still OFF — no CY03 source yet).
 - [x] Unit tests: OCR/barcode result formatting + duplicate-hash logic (+ blur gate, + localization keys, + frame filter, + image cache, + ingest pipeline and scan loop).
 - [ ] Build + run tests on macOS (manual CI workflow) — code authored on Windows, not compiled yet.
-- [ ] CY03 frame source behind `ImageCapturing` (EyeVue BLE protocol, RTSP via MobileVLCKit, Wi-Fi photo sync) — moved to its own hardware track: needs the physical glasses to verify.
+- [x] CY03 frame source behind `ImageCapturing`: EyeVue BLE protocol (`Services/Glasses/`), BLE AI photo, live RTSP keyframes via own client + VideoToolbox (DECISIONS D-01/D-02/D-06), Wi-Fi photo sync. **Unverified on hardware** — TEST-PLAN HW-01…HW-12.
 
 > **Status note:** algorithm layer done (code authored on Windows; build/tests must run on macOS via `xcodegen generate` + `xcodebuild test`, or the manual CI workflow). Manual verification path: Live Scanning → «Проверка распознавания» → pick a photo from the library (works on the simulator; Vision needs no hardware). No CY03/hardware assumptions made.
 
 > **Scope note:** Core ML classification is deferred to Phase 4 (product identification). Phase 3 = Vision OCR/barcode + filtering + dedup, no model download required.
 
+> **Since Phase 3, all work is code-complete but NOT compiled or run.** The
+> first thing to do is docs/TEST-PLAN.md → IMPORTANT (T-00…T-03). Forks taken
+> without the owner are in docs/DECISIONS.md (D-01…D-32, all OPEN).
+
 ## Phase 4 — Product identification
 
-- [ ] (pending)
+- [x] Local identification: rule-based OCR analysis (brands, model codes, LEGO set numbers, GTIN, price tags) + Apple's built-in image classifier for the category (D-07/D-08/D-09).
+- [x] Cloud verification (OpenAI, JSON, image detail low) only for uncertain-but-promising or valuable items, deduplicated, hard €5/month cap with worst-case pre-check and usage records (D-10/D-15/D-21/D-27).
+- [x] Identification stored with engine, confidence, age/condition/completeness (cloud), shown in the detail screen.
 
 ## Phase 5 — Marketplace price research
 
-- [ ] (pending)
+- [x] eBay Browse API (active listings, marked as asking prices) and BrickLink price guide (sold prices, OAuth1) behind `MarketplaceClient` (D-11/D-16).
+- [x] Aggregation: sold prices preferred, outlier trimming, asking → sale factor, dispersion and range (D-12/D-29).
+- [x] 7-day price cache; offline/no-internet lookups deferred and retried (D-28/D-32).
+- [ ] Cardmarket — not possible without approved API access (D-22).
+- [x] Keys in Keychain via Settings → «Ключи API».
 
 ## Phase 6 — Profit calculation
 
-- [ ] (pending)
+- [x] Fees/shipping per marketplace (Settings → «Комиссии и доставка», D-14), risk level with reasons, potential profit and "worth buying up to" when the purchase price is unknown (D-13/D-30).
+- [x] Purchase price from OCR price tag, voice («цена 15») or the detail screen.
+- [x] Reviewer follow-up from Phase 2 (ROI > 100 % within €5–15) — kept as high priority, logged as D-23.
 
 ## Phase 7 — Voice notifications
 
-- [ ] (pending)
+- [x] Russian announcements via TTS routed to the glasses (A2DP), once per product per session, rules in D-19/D-20/D-31.
+- [x] Push-to-talk Russian voice commands (analyse, save, ignore, repeat, pause, resume, price) — D-17.
+- [x] Glasses media buttons (AVRCP) mapped to commands — D-18.
+- [x] Background scanning with the phone locked — D-05.
 
 ## Phase 8 — Real-world testing
 
-- [ ] (pending)
+- [x] Deferred test plan written: docs/TEST-PLAN.md.
+- [x] Field test protocol written: docs/FIELD-TEST.md.
+- [ ] Run TEST-PLAN (IMPORTANT first), then hardware/API checks.
+- [ ] Flea-market field test (SPEC §13).
+- [ ] Review DECISIONS.md and confirm/change each fork.

@@ -1,18 +1,18 @@
 # AI Scout — iOS application
 
 Native SwiftUI app (personal tool, iPhone 14) that pairs with CY03 smart
-glasses to spot underpriced resale items. This directory contains the
-**Phase 2 foundation scaffold** plus the **Phase 3 on-device image
-processing** layer: Vision OCR + barcode detection behind a blur gate, and
-perceptual-hash duplicate detection — all local, no cloud, no model
-downloads. A photo-picker dev hook on the Live Scanning screen exercises
-it on the simulator (no CY03 hardware needed).
+glasses to spot underpriced resale items. Phases 1–7 are implemented in
+code; **nothing after Phase 3 has been compiled or run yet** — start with
+[`../docs/TEST-PLAN.md`](../docs/TEST-PLAN.md) (IMPORTANT block), and review
+the forks taken in [`../docs/DECISIONS.md`](../docs/DECISIONS.md).
 
-The CY03 capture pipeline (RTSP/BLE photo/Wi-Fi sync), Core ML product
-identification, marketplace pricing and cloud AI are **deliberately not
-implemented yet** — they arrive in Phases 4–7 (see
-[`../docs/SPEC.md`](../docs/SPEC.md) §12 and
-[`../docs/RESEARCH-CY03.md`](../docs/RESEARCH-CY03.md)).
+Pipeline: glasses frame (RTSP keyframe or BLE photo, or a full-resolution
+photo synced over Wi-Fi) → blur gate + OCR + barcodes + duplicate filter
+(Vision, on-device) → local identification (rules + Apple's built-in
+classifier) → optional cloud check (OpenAI, hard €5/month cap) → price
+research (eBay active listings, BrickLink sold prices; cached, deferred when
+offline) → profit, ROI, risk, SPEC §8 decision → Russian voice announcement
+through the glasses (once per product). Works without any paid service.
 
 ## Requirements (macOS only)
 
@@ -22,8 +22,8 @@ implemented yet** — they arrive in Phases 4–7 (see
   been built in this environment.
 - **XcodeGen**: `brew install xcodegen`
 
-No Swift Package / CocoaPod dependencies yet. `MobileVLCKit` (RTSP client)
-is introduced in Phase 3 when the capture pipeline is built.
+No Swift Package / CocoaPod dependencies: the RTSP client is built in
+(DECISIONS D-02).
 
 ## Generate, build, run
 
@@ -51,7 +51,14 @@ xcodebuild test -project AIScout.xcodeproj -scheme AIScout \
 1. Xcode → target **AIScout** → *Signing & Capabilities* → select your
    personal team (bundle id placeholder: `com.personal.aiscout`).
 2. Run. The first Bluetooth scan triggers the
-   `NSBluetoothAlwaysUsageDescription` prompt (Russian).
+   `NSBluetoothAlwaysUsageDescription` prompt (Russian); local network,
+   microphone and speech prompts follow on first use.
+3. API keys (optional): Settings → «Ключи API». They are stored in the
+   iPhone Keychain only — never in the repo.
+4. Joining the glasses' Wi-Fi from the app needs the Hotspot Configuration
+   capability (paid developer account) — see the commented `entitlements`
+   block in `project.yml` and DECISIONS D-03. Without it, join the glasses'
+   network in iOS Settings when the app asks.
 
 ## Never commit generated files
 
@@ -87,11 +94,16 @@ ios/
 │   │   ├── SettingsView.swift         # thresholds, budget, AI mode, device…
 │   │   └── Components/RecommendationBadge.swift
 │   ├── Services/
-│   │   ├── LocalImageProcessor.swift  # Phase 3: blur gate + Vision OCR/barcodes + aHash
-│   │   ├── BluetoothService.swift     # CoreBluetooth STUB + device state
-│   │   ├── CaptureService.swift       # Phase 3+ seam (RTSP/BLE photo/Wi-Fi sync)
-│   │   ├── PriceService.swift         # Phase 5 seam (eBay/BrickLink/Cardmarket)
-│   │   └── TTSService.swift           # Phase 7 seam (ru-RU speech, A2DP)
+│   │   ├── LocalImageProcessor.swift  # blur gate + Vision OCR/barcodes + aHash
+│   │   ├── BluetoothService.swift     # CY03 BLE link (EyeVue protocol)
+│   │   ├── CaptureService.swift       # glasses capture: live keyframe → BLE photo → Wi-Fi sync
+│   │   ├── Glasses/                   # EyeVue protocol, AA15 photo assembler, hotspot, RTSP/H.264
+│   │   ├── Identification/            # local identifier + OpenAI verifier
+│   │   ├── Marketplaces/              # eBay Browse, BrickLink price guide (OAuth1)
+│   │   ├── PriceService.swift         # comparables, aggregation, marketplace protocol
+│   │   ├── PriceEngine.swift          # cache + clients + offline handling
+│   │   ├── OpportunityPipeline.swift  # identify → cloud → price → decide → speak
+│   │   └── TTSService.swift           # ru-RU speech, audio routing, voice commands, glasses buttons
 │   ├── Utilities/
 │   │   ├── L10n.swift                 # Russian strings helper + key mapping
 │   │   ├── Fmt.swift                 # money/percent/time formatting (ru)
@@ -141,12 +153,11 @@ ios/
    *ignore*; ROI > 100 % → *high priority* (the spec lists the ROI rule last,
    so it promotes anything above the ignore gate — the €5 gate stays hard);
    profit > €15 → *notify*; otherwise *low priority*.
-6. **Honest placeholders.** The CoreBluetooth manager reports real system
-   Bluetooth state but implements no CY03 protocol (TODO-marked, referencing
-   the reverse-engineered EyeVue frames). Continuous capture is shown as OFF
-   until the capture pipeline exists — the spec requires never implying a live stream exists.
-   "Manual capture" records a real `ProductObservation` so the UI is wired to
-   the data layer end-to-end.
+6. **Honest capture indicator.** Continuous capture is shown as ON only
+   while a live keyframe actually arrived in the last few seconds; periodic
+   BLE photos are shown as such — the spec forbids implying a live stream
+   that does not exist. (In Phase 2 the BLE manager was a stub; the EyeVue
+   protocol landed with the capture pipeline.)
 
 ## Design decisions (Phase 3 — local image processing)
 
@@ -199,33 +210,11 @@ ios/
    `isContinuousCaptureAvailable`, so it stays OFF until a real CY03
    source exists.
 
-## Seams for later phases
+## Hardware and API checks
 
-| Module (file) | Protocol / type | Phase |
-|---|---|---|
-| `BluetoothService` — EyeVue GATT protocol, battery/media/version polling, photo/live triggers | `BluetoothService` (class; system BT state live, protocol TODO) | 3 |
-| `CaptureService` — RTSP H.264 via MobileVLCKit (primary), BLE "AI photo" (fallback), full-res Wi-Fi sync | `ImageCapturing` + `CapturedImage` | 3 |
-| `PriceService` — eBay / BrickLink / Cardmarket comparables, budget-capped, cached | `PriceEstimating` + `PriceQuery`/`PriceComparable` | 5 |
-| `TTSService` — ru-RU speech, routed to CY03 over A2DP (no custom protocol) | `SpeechSynthesizing` | 7 |
-
-Architecture context: P2P live mode (phone hotspot + cellular) and the
-three-layer decision pipeline (local instant / pointwise cellular / batched)
-are decided in `../docs/RESEARCH-CY03.md` §5. The scaffold anticipates those
-boundaries (`CaptureService`, `PriceService`, `PriceEstimate.evidenceKind`,
-`AppSettings.aiMode`) without implementing the pipeline.
-
-## On-device checklist (when hardware work starts)
-
-From Phase 1 research — run against the actual CY03 unit:
-
-- [ ] Verify P2P live mode (BLE `0x67 0x31`): phone hotspot + cellular
-      internet while the glasses stream; confirm hotspot/cellular
-      coexistence on this unit.
-- [ ] Read the vendor 128-bit BLE service/characteristic UUIDs off the unit.
-- [ ] Validate Eyevue command bytes (CY03 reports project `TK8`/T-series;
-      firmware varies).
-- [ ] Known JPEG quirk: trailing `0x00` bytes after `FF D9` on BLE photo
-      transfer.
+Everything that needs the glasses or real API keys is listed in
+[`../docs/TEST-PLAN.md`](../docs/TEST-PLAN.md) (HW-01…HW-12, API-01…API-05),
+and the flea-market protocol in [`../docs/FIELD-TEST.md`](../docs/FIELD-TEST.md).
 
 ## Tests
 
@@ -240,6 +229,12 @@ Laplacian variance), barcode/OCR result formatting, and the quality-gate
 short-circuit. Test images are generated in code (`SyntheticImages`) — no
 bundled assets, no real-world OCR fixtures (Vision execution is exercised
 manually via the photo-picker hook instead).
+
+Phases 4–7 add (written, not yet run — see TEST-PLAN): EyeVue protocol bytes,
+photo re-assembly, media manifests, RTSP/RTP/H.264 parsing, OCR rules and
+the identification ladder, cloud/eBay/BrickLink parsing, OAuth1 signing,
+price aggregation, risk, budget, Russian voice commands and announcements,
+and a pipeline smoke test.
 
 Run with ⌘U in Xcode or the `xcodebuild test` command above — **on macOS**
 (this repo is currently authored on Windows, which has no Xcode).
