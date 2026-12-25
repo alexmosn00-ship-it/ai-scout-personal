@@ -13,40 +13,43 @@
 
 ## Summary
 
+> 2026-12-25: the owner kept every choice not marked otherwise (CONFIRMED).
+> D-10, D-17 and D-18 are still under discussion.
+
 | ID | Area | Question (short) | Chosen | Status |
 |---|---|---|---|---|
-| D-01 ⚠ | CY03 | iPhone network mode for live video | Glasses' own hotspot (AP) | OPEN |
-| D-02 | CY03 | How to decode the RTSP stream | Own RTSP client + VideoToolbox | OPEN |
+| D-01 ⚠ | CY03 | iPhone network mode for live video | Glasses' own hotspot (AP) | CONFIRMED |
+| D-02 | CY03 | How to decode the RTSP stream | Own RTSP client + VideoToolbox | CONFIRMED |
 | D-03 ⚠ | CY03 | Joining the glasses' Wi-Fi | Manual join (no paid Apple account) | CONFIRMED |
-| D-04 | CY03 | Default capture source | Live stream; BLE photo as fallback | OPEN |
-| D-05 ⚠ | App | Keep scanning with the phone locked | Background audio + BLE modes, silent keep-alive | OPEN |
-| D-06 | CY03 | Which video frames to analyse | Keyframes (IDR) only | OPEN |
-| D-07 | Phase 4 | Local text understanding | Rule-based brand/keyword/regex lists | OPEN |
-| D-08 | Phase 4 | Local image model | Built-in `VNClassifyImageRequest` | OPEN |
-| D-09 | Phase 4 | Confidence values | Fixed ladder (0.85 / 0.75 / 0.45 / ≤0.35) | OPEN |
+| D-04 | CY03 | Default capture source | Live stream; BLE photo as fallback | CONFIRMED |
+| D-05 ⚠ | App | Keep scanning with the phone locked | Background audio + BLE modes, silent keep-alive | CONFIRMED |
+| D-06 | CY03 | Which video frames to analyse | Keyframes (IDR) only | CONFIRMED |
+| D-07 | Phase 4 | Local text understanding | Rule-based brand/keyword/regex lists | CONFIRMED |
+| D-08 | Phase 4 | Local image model | Built-in `VNClassifyImageRequest` | CONFIRMED |
+| D-09 | Phase 4 | Confidence values | Fixed ladder (0.85 / 0.75 / 0.45 / ≤0.35) | CONFIRMED |
 | D-10 ⚠ | Phase 4 | Cloud model and its prices | `gpt-4.1-mini`, €0.40 / €1.60 per 1M tokens | OPEN |
-| D-11 | Phase 5 | eBay data source | Browse API, active listings, EBAY_DE | OPEN |
-| D-12 | Phase 5 | Asking price → expected sale price | × 0.85 | OPEN |
-| D-13 | Phase 6 | Purchase price usually unknown | Judge on potential profit; say "worth buying up to …" | OPEN |
+| D-11 | Phase 5 | eBay data source | Browse API, active listings, EBAY_DE | CONFIRMED |
+| D-12 | Phase 5 | Asking price → expected sale price | × 0.85 | CONFIRMED |
+| D-13 | Phase 6 | Purchase price usually unknown | Judge on potential profit; say "worth buying up to …" | CONFIRMED |
 | D-14 | Phase 6 | Fee/shipping defaults | eBay 0 % (private seller), BrickLink 6 %, shipping €4.50 | CHANGED |
-| D-15 | Phase 4 | When to re-check a confident item in the cloud | Expected resale ≥ €100 | OPEN |
-| D-16 | Phase 5 | BrickLink on by default? | Yes (needs keys to do anything) | OPEN |
+| D-15 | Phase 4 | When to re-check a confident item in the cloud | Expected resale ≥ €100 | CONFIRMED |
+| D-16 | Phase 5 | BrickLink on by default? | Yes (needs keys to do anything) | CONFIRMED |
 | D-17 ⚠ | Phase 7 | Which microphone for voice commands | iPhone mic, push-to-talk | OPEN |
 | D-18 ⚠ | Phase 7 | Glasses buttons | Play/pause = analyse, next = save, previous = repeat | OPEN |
-| D-19 | Phase 7 | What is spoken | Only notify / high priority / inspect closer | OPEN |
-| D-20 | Phase 7 | "Inspect closer" spam | Only for items hinting at value, max once per 30 s | OPEN |
-| D-21 | Phase 4 | Which uncertain items go to the cloud | Brand, barcode or valuable category, or manual capture | OPEN |
-| D-22 | Phase 5 | Cardmarket | Not implemented (API needs approval) | OPEN |
-| D-23 | Phase 6 | ROI > 100 % but profit only €5–15 | High priority | OPEN |
-| D-24 | Phase 4 | Optional Claude API | Not integrated (OpenAI only) | OPEN |
-| D-25 ⚠ | CY03 | Which BLE device is "the glasses" | Name prefix list + remembered device | OPEN |
-| D-26 | Phase 5 | What gets a price lookup | Only specific identities (set no., barcode, brand) | OPEN |
-| D-27 | Phase 4 | Reuse of cloud answers | Same scene (hash distance ≤ 6) reuses the earlier answer | OPEN |
-| D-28 | Phase 5 | Price cache lifetime | 7 days | OPEN |
-| D-29 | Phase 5 | Foreign-currency listings | Ignored (EUR only) | OPEN |
-| D-30 | Phase 6 | Profit margin behind "worth buying up to" | The notify threshold (€15) | OPEN |
-| D-31 | Phase 7 | Manual "analyse" with a boring result | Always answer by voice | OPEN |
-| D-32 | Phase 5 | Lookups while on the glasses' Wi-Fi | Defer and retry automatically | OPEN |
+| D-19 | Phase 7 | What is spoken | Only notify / high priority / inspect closer | CONFIRMED |
+| D-20 | Phase 7 | "Inspect closer" spam | Only for items hinting at value, max once per 30 s | CONFIRMED |
+| D-21 | Phase 4 | Which uncertain items go to the cloud | Brand, barcode or valuable category, or manual capture | CONFIRMED |
+| D-22 | Phase 5 | Cardmarket | Not implemented (API needs approval) | CONFIRMED |
+| D-23 | Phase 6 | ROI > 100 % but profit only €5–15 | High priority | CONFIRMED |
+| D-24 | Phase 4 | Optional Claude API | Not integrated (OpenAI only) | CONFIRMED |
+| D-25 ⚠ | CY03 | Which BLE device is "the glasses" | Name prefix list + remembered device | CONFIRMED |
+| D-26 | Phase 5 | What gets a price lookup | Only specific identities (set no., barcode, brand) | CONFIRMED |
+| D-27 | Phase 4 | Reuse of cloud answers | Same scene (hash distance ≤ 6) reuses the earlier answer | CONFIRMED |
+| D-28 | Phase 5 | Price cache lifetime | 7 days | CONFIRMED |
+| D-29 | Phase 5 | Foreign-currency listings | Ignored (EUR only) | CONFIRMED |
+| D-30 | Phase 6 | Profit margin behind "worth buying up to" | The notify threshold (€15) | CONFIRMED |
+| D-31 | Phase 7 | Manual "analyse" with a boring result | Always answer by voice | CONFIRMED |
+| D-32 | Phase 5 | Lookups while on the glasses' Wi-Fi | Defer and retry automatically | CONFIRMED |
 
 ---
 
