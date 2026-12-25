@@ -24,7 +24,7 @@ final class LocalizationTests: XCTestCase {
         "dashboard.session.notStarted", "dashboard.session.startedAt",
         "dashboard.session.observations", "dashboard.detections",
         "dashboard.opportunities", "dashboard.budget.cap",
-        "dashboard.budget.spent", "dashboard.budget.trackingTodo",
+        "dashboard.budget.spent", "dashboard.budget.exhausted",
         // Live scanning
         "scanning.state", "scanning.toggle", "scanning.actions",
         "scanning.capture", "scanning.endSession", "scanning.captureNote",
@@ -84,6 +84,33 @@ final class LocalizationTests: XCTestCase {
         XCTAssertTrue(containsCyrillic(localized("tab.dashboard")))
         XCTAssertTrue(containsCyrillic(localized("evidence.sold")))
         XCTAssertTrue(containsCyrillic(localized("rec.inspectCloser")))
+    }
+
+    /// Keys built from enum cases or used by the Phase 4–7 pipeline.
+    func testPipelineKeysResolve() {
+        var keys = ProductCategory.allCases.map { "category.\($0.rawValue)" }
+        keys += RiskLevel.allCases.map { "risk.level.\($0.rawValue)" }
+        keys += IdentificationEngine.allCases.map { "engine.\($0.rawValue)" }
+        keys += UserDecision.allCases.map { "decision.\($0.rawValue)" }
+        keys += CaptureMode.allCases.map(\.localizedKey)
+        keys += CredentialKey.allCases.map { "key.\($0.rawValue)" }
+        keys += ["risk.identification", "risk.askingPrices", "risk.noComparables",
+                 "risk.fewComparables", "risk.spread",
+                 "voice.unknownItem", "voice.notify", "voice.highPriority", "voice.inspectCloser",
+                 "voice.resale", "voice.profit", "voice.profitRoi", "voice.maxPurchase",
+                 "voice.askingPrices", "voice.euros", "voice.manual.lowValue", "voice.manual.noPrice",
+                 "voice.manual.unknown", "voice.blurry", "voice.noGlasses", "voice.saved",
+                 "voice.ignored", "voice.paused", "voice.resumed", "voice.priceSet",
+                 "voice.nothingToSave", "voice.noPermission", "voice.notUnderstood",
+                 "scanning.live.manualJoin", "scanning.syncResult", "detail.pricePending",
+                 "discoveries.maxPurchase", "dashboard.capture.periodic"]
+        for key in keys {
+            XCTAssertNotEqual(localized(key), key, "Missing Russian string for key '\(key)'")
+        }
+        // Format strings must keep their placeholders.
+        XCTAssertTrue(localized("voice.profitRoi").contains("%ld"))
+        XCTAssertTrue(localized("voice.euros").contains("%ld"))
+        XCTAssertTrue(containsCyrillic(localized("voice.notify")))
     }
 
     private func containsCyrillic(_ text: String) -> Bool {

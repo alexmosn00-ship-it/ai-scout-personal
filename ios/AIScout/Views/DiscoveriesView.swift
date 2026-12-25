@@ -7,6 +7,7 @@ import SwiftUI
 /// evidence label so asking prices are never read as confirmed sales.
 struct DiscoveriesView: View {
     @Environment(\.modelContext) private var context
+    @EnvironmentObject private var app: AppEnvironment
     @Query(sort: \ProductObservation.capturedAt, order: .reverse)
     private var observations: [ProductObservation]
 
@@ -22,7 +23,11 @@ struct DiscoveriesView: View {
                 } else {
                     List {
                         ForEach(observations) { observation in
-                            row(observation)
+                            NavigationLink {
+                                ObservationDetailView(observation: observation)
+                            } label: {
+                                row(observation)
+                            }
                         }
                         // SPEC §11: swipe to delete individual observations.
                         .onDelete(perform: delete)
@@ -48,6 +53,10 @@ struct DiscoveriesView: View {
             if let price = observation.priceEstimate {
                 priceLine(price)
                 profitLine(price)
+            } else if observation.isPricePending {
+                Text(L10n.t("detail.pricePending"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             } else {
                 Text(L10n.t("discoveries.noEstimate"))
                     .font(.subheadline)
@@ -81,8 +90,11 @@ struct DiscoveriesView: View {
             Text(text)
                 .font(.subheadline)
         } else {
-            // Profit cannot be claimed while the purchase price is unknown.
-            Text(L10n.t("discoveries.purchaseUnknown"))
+            // Profit cannot be claimed while the purchase price is unknown:
+            // show the most it is worth paying instead (DECISIONS D-13).
+            Text(String(format: L10n.t("discoveries.maxPurchase"),
+                        Fmt.money(max(0, price.maxPurchasePrice(
+                            targetProfit: app.settings.lowPriorityMaxNetProfit)))))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

@@ -3,12 +3,12 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// SPEC §10 Live Scanning: scanning state, pause/resume, manual capture,
-/// recent detections. The scanning toggle drives the periodic capture loop
-/// in `AppEnvironment`; until the CY03 capture source exists that loop
-/// receives no frames, and the capture indicator honestly says so. The
-/// Phase 3 dev section pushes a library photo through the SAME pipeline
-/// (`AppEnvironment.ingest`) so it can be exercised on the simulator.
+/// SPEC §10 Live Scanning: scanning state, pause/resume, glasses capture
+/// controls (live video, photo sync, analyse-now, voice command), recent
+/// detections. The capture indicator reflects what the capture path
+/// reports, never the toggle alone (SPEC §2). The dev section pushes a
+/// library photo through the SAME pipeline (`AppEnvironment.ingest`) so
+/// everything can be exercised on the simulator without glasses.
 struct LiveScanningView: View {
     @EnvironmentObject private var app: AppEnvironment
     @EnvironmentObject private var bluetooth: BluetoothService
@@ -30,21 +30,28 @@ struct LiveScanningView: View {
                     Toggle(L10n.t("scanning.toggle"), isOn: $app.isScanning)
                     LabeledContent(L10n.t("dashboard.connection"),
                                    value: L10n.t(bluetooth.state.localizedKey))
-                    // SPEC §2: honest capture indicator — reflects what the
-                    // capture seam reports, never the toggle alone.
-                    LabeledContent(L10n.t("dashboard.capture"),
-                                   value: L10n.t(app.capture.isContinuousCaptureAvailable
-                                                 ? "dashboard.capture.on"
-                                                 : "dashboard.capture.off"))
                     if let decision = app.lastFrameDecision {
                         LabeledContent(L10n.t("scanning.lastFrame"),
                                        value: L10n.t(decision.localizedKey))
                     }
+                    if app.isAnalyzing {
+                        Label(L10n.t("scanning.analyzing"), systemImage: "hourglass")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let glasses = app.glasses {
+                    GlassesControls(glasses: glasses)
+                } else {
+                    Section {
+                        LabeledContent(L10n.t("dashboard.capture"),
+                                       value: L10n.t("dashboard.capture.off"))
+                    }
                 }
 
                 Section {
-                    Button(L10n.t("scanning.capture")) {
-                        app.recordManualCapture()
+                    if app.settings.voiceCommandsEnabled {
+                        VoiceButton(listener: app.voice) { app.listenForCommand() }
                     }
                     Button(L10n.t("scanning.endSession")) {
                         app.endCurrentSession()
@@ -64,7 +71,11 @@ struct LiveScanningView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(Array(recent.prefix(10))) { observation in
-                            recentRow(observation)
+                            NavigationLink {
+                                ObservationDetailView(observation: observation)
+                            } label: {
+                                recentRow(observation)
+                            }
                         }
                     }
                 }
@@ -217,6 +228,102 @@ struct LiveScanningView: View {
             // Vision/decoding failure: keep the dev hook usable, show a
             // generic Russian message instead of a framework error string.
             photoFailed = true
+        }
+    }
+}
+
+/// Glasses capture controls and the honest capture indicator (SPEC §2).
+private struct GlassesControls: View {
+    @EnvironmentObject private var app: AppEnvironment
+    @EnvironmentObject private var bluetooth: BluetoothService
+    @ObservedObject var glasses: GlassesCaptureService
+    @State private var syncResult: Int?
+
+    var body: some View {
+        Section {
+            LabeledContent(L10n.t("dashboard.capture"), value: L10n.t(captureKey))
+            liveRow
+            Button(L10n.t("scanning.analyzeNow")) {
+                Task { await app.analyzeNow() }
+            }
+            .disabled(!bluetooth.isLinkReady && !glasses.isContinuousCaptureAvailable)
+            Button(L10n.t("scanning.takeFullPhoto")) {
+                bluetooth.takeSavedPhoto()
+            }
+            .disabled(!bluetooth.isLinkReady)
+            Button {
+                Task { syncResult = await app.syncGlassesPhotos() }
+            } label: {
+                if glasses.isSyncing {
+                    Label(L10n.t("scanning.syncing"), systemImage: "arrow.triangle.2.circlepath")
+                } else {
+                    Text(L10n.t("scanning.sync"))
+                }
+            }
+            .disabled(!bluetooth.isLinkReady || glasses.isSyncing)
+            if let syncResult {
+                Text(String(format: L10n.t("scanning.syncResult"), syncResult))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(L10n.t("scanning.glasses"))
+        } footer: {
+            Text(L10n.t("scanning.glasses.footer"))
+        }
+    }
+
+    private var captureKey: String {
+        if glasses.isContinuousCaptureAvailable { return "dashboard.capture.on" }
+        if app.isScanning && glasses.isPeriodicCaptureAvailable { return "dashboard.capture.periodic" }
+        return "dashboard.capture.off"
+    }
+
+    @ViewBuilder private var liveRow: some View {
+        switch glasses.liveState {
+        case .off, .failed:
+            Button(L10n.t("scanning.live.start")) {
+                Task { await glasses.startLive() }
+            }
+            .disabled(!bluetooth.isLinkReady)
+            if case let .failed(reason) = glasses.liveState {
+                Text(String(format: L10n.t("scanning.live.failed"), reason))
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        case .starting:
+            Label(L10n.t("scanning.live.starting"), systemImage: "wifi")
+                .foregroundStyle(.secondary)
+        case .streaming:
+            Button(L10n.t("scanning.live.stop"), role: .destructive) {
+                glasses.stopLive()
+            }
+        case let .needsManualJoin(ssid):
+            Text(String(format: L10n.t("scanning.live.manualJoin"), ssid, EyeVueMediaProfile.hotspotPassword))
+                .font(.callout)
+            Button(L10n.t("scanning.live.retry")) {
+                glasses.stopLive()
+                Task { await glasses.startLive() }
+            }
+        }
+    }
+}
+
+/// Push-to-talk button with the live transcript.
+struct VoiceButton: View {
+    @ObservedObject var listener: VoiceCommandListener
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(listener.isListening ? L10n.t("scanning.voice.listening") : L10n.t("scanning.voice"),
+                  systemImage: listener.isListening ? "waveform" : "mic")
+        }
+        .disabled(listener.isListening)
+        if !listener.lastTranscript.isEmpty {
+            Text("«\(listener.lastTranscript)»")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

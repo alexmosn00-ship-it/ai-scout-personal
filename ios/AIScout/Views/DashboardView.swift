@@ -34,11 +34,14 @@ struct DashboardView: View {
             LabeledContent(L10n.t("dashboard.connection"),
                            value: L10n.t(bluetooth.state.localizedKey))
             LabeledContent(L10n.t("dashboard.battery"), value: batteryText)
-            // SPEC §2: show the truth about continuous capture — Phase 3.
+            // SPEC §2: show the truth about continuous capture.
             LabeledContent(L10n.t("dashboard.capture"),
                            value: L10n.t(app.capture.isContinuousCaptureAvailable
                                          ? "dashboard.capture.on"
                                          : "dashboard.capture.off"))
+            if let count = bluetooth.deviceInfo.mediaCount {
+                LabeledContent(L10n.t("dashboard.glassesMedia"), value: "\(count)")
+            }
         }
     }
 
@@ -70,18 +73,26 @@ struct DashboardView: View {
         }
     }
 
+    private var spent: Double { app.pipeline.monthSpend() }
+    private var cap: Double { app.settings.monthlyBudgetEUR }
+
     private var budgetSection: some View {
         Section {
             LabeledContent(L10n.t("dashboard.budget.cap"),
                            value: Fmt.money(app.settings.monthlyBudgetEUR))
-            // TODO(Phase 4/5): real usage tracking + local-only fallback
-            // when the SPEC §9 cap is exhausted.
-            LabeledContent(L10n.t("dashboard.budget.spent"),
-                           value: L10n.t("common.notAvailable"))
+            LabeledContent(L10n.t("dashboard.budget.spent"), value: Fmt.money(spent))
+            ProgressView(value: min(spent, cap), total: max(cap, 0.01))
+            if spent >= cap {
+                // SPEC §9: budget exhausted → paid calls are off.
+                Text(L10n.t("dashboard.budget.exhausted"))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         } header: {
             Text(L10n.t("dashboard.section.budget"))
         } footer: {
-            Text(L10n.t("dashboard.budget.trackingTodo"))
+            Text(L10n.t(app.settings.aiMode == .localOnly
+                        ? "dashboard.budget.localOnly" : "dashboard.budget.hybrid"))
         }
     }
 }

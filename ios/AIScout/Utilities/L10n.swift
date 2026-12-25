@@ -82,3 +82,12 @@ extension FrameDecision {
         }
     }
 }
+
+extension CaptureMode {
+    var localizedKey: String {
+        switch self {
+        case .liveStream: return "capture.liveStream"
+        case .blePhoto: return "capture.blePhoto"
+        }
+    }
+}

@@ -33,7 +33,6 @@
 "dashboard.opportunities" = "Интересных возможностей";
 "dashboard.budget.cap" = "Лимит в месяц";
 "dashboard.budget.spent" = "Израсходовано";
-"dashboard.budget.trackingTodo" = "Автоматический учёт расхода API появится в фазе 4. Сейчас показывается только лимит.";
 
 /* Live scanning */
 "scanning.state" = "Состояние";
@@ -41,7 +40,7 @@
 "scanning.actions" = "Действия";
 "scanning.capture" = "Снимок вручную";
 "scanning.endSession" = "Завершить сессию";
-"scanning.captureNote" = "Снимок вручную пока сохраняет пустое наблюдение. Захват с очков CY03 появится позже: переключатель «Сканирование» уже запускает периодический захват, но кадров с очков пока нет. Локальное распознавание работает — проверьте его в секции ниже.";
+"scanning.captureNote" = "Переключатель «Сканирование» запускает съёмку раз в 2 секунды с очков CY03: видеопоток по Wi-Fi или фото по Bluetooth (см. Настройки → Захват). На заблокированном экране сканирование продолжается.";
 "scanning.lastFrame" = "Последний кадр";
 
 /* Phase 3 dev/testing hook — photo picker, works on the simulator (no CY03 needed) */
@@ -130,3 +129,154 @@
 "frame.rejectedBlurry" = "Отброшено: кадр слишком размыт";
 "frame.rejectedDuplicate" = "Отброшено: повтор недавнего кадра";
 "frame.rejectedNoSignal" = "Отброшено: нет текста и штрих-кодов";
+
+/* Capture (Phase 3+) */
+"capture.liveStream" = "Видеопоток по Wi-Fi";
+"capture.blePhoto" = "Фото по Bluetooth";
+"dashboard.capture.periodic" = "периодические фото по Bluetooth";
+"dashboard.glassesMedia" = "Файлов на очках";
+"dashboard.budget.exhausted" = "Бюджет исчерпан: платные запросы отключены до следующего месяца, работает только локальный режим.";
+"dashboard.budget.hybrid" = "Облачная проверка включается только при неуверенном распознавании или дорогом предмете и не превышает лимит.";
+"dashboard.budget.localOnly" = "Режим «только локально»: платные запросы не выполняются.";
+"scanning.analyzing" = "Анализ находки…";
+"scanning.glasses" = "Очки CY03";
+"scanning.glasses.footer" = "Видеопоток занимает Wi-Fi телефона: поиск цен в интернете выполняется по мобильной сети или откладывается до отключения потока. Кнопка или касание очков (play/pause) — «проанализируй», «следующий трек» — «сохрани», «предыдущий» — «повтори».";
+"scanning.analyzeNow" = "Проанализировать сейчас";
+"scanning.takeFullPhoto" = "Фото в полном качестве (на очки)";
+"scanning.sync" = "Забрать фото с очков";
+"scanning.syncing" = "Синхронизация…";
+"scanning.syncResult" = "Получено новых фото: %ld";
+"scanning.live.start" = "Включить видеопоток";
+"scanning.live.starting" = "Подключение к Wi-Fi очков…";
+"scanning.live.stop" = "Выключить видеопоток";
+"scanning.live.failed" = "Видеопоток не запустился: %@";
+"scanning.live.manualJoin" = "Подключитесь к Wi-Fi «%@» вручную (Настройки iPhone → Wi-Fi, пароль %@), затем нажмите «Повторить».";
+"scanning.live.retry" = "Повторить";
+"scanning.voice" = "Голосовая команда";
+"scanning.voice.listening" = "Слушаю…";
+
+/* Observation detail */
+"detail.identification" = "Распознавание";
+"detail.name" = "Предмет";
+"detail.category" = "Категория";
+"detail.engine" = "Источник";
+"detail.sku" = "Артикул / номер набора";
+"detail.gtin" = "Штрих-код";
+"detail.age" = "Примерный возраст";
+"detail.condition" = "Состояние";
+"detail.completeness" = "Комплектность";
+"detail.price" = "Цена и прибыль";
+"detail.pricePending" = "Поиск цены отложен: нет интернета. Повторится автоматически.";
+"detail.resale" = "Ожидаемая цена продажи";
+"detail.evidence" = "Основание";
+"detail.marketplace" = "Площадка · сравнений";
+"detail.range" = "Диапазон цен";
+"detail.purchase" = "Цена покупки";
+"detail.apply" = "Учесть";
+"detail.fees" = "Комиссия площадки";
+"detail.shipping" = "Доставка";
+"detail.other" = "Прочие расходы";
+"detail.maxPurchase" = "Выгодно брать до";
+"detail.risk" = "Риск";
+"detail.uncertainFooter" = "Оценка неточная: она основана на ценах объявлений, а не на реальных продажах.";
+"detail.actions" = "Решение";
+"detail.save" = "Сохранить";
+"detail.ignore" = "Пропустить";
+"detail.cloudCheck" = "Проверить через облако (платно)";
+"detail.cloudChecking" = "Проверка…";
+"detail.cloudFailed" = "Облачная проверка недоступна: нет ключа, интернета, фото или бюджета.";
+"discoveries.maxPurchase" = "Цена покупки неизвестна — выгодно брать до %@";
+"decision.saved" = "Сохранено вами";
+"decision.ignored" = "Пропущено вами";
+
+/* Risk */
+"risk.level.low" = "низкий";
+"risk.level.medium" = "средний";
+"risk.level.high" = "высокий";
+"risk.identification" = "Предмет распознан неуверенно.";
+"risk.askingPrices" = "Цены из объявлений, а не из продаж.";
+"risk.noComparables" = "Нет сравнимых предложений.";
+"risk.fewComparables" = "Мало сравнимых предложений.";
+"risk.spread" = "Большой разброс цен.";
+
+/* Categories */
+"category.lego" = "LEGO";
+"category.tradingCards" = "коллекционные карточки";
+"category.videoGames" = "видеоигры и приставки";
+"category.toys" = "игрушки и модели";
+"category.cameras" = "фототехника";
+"category.watches" = "часы";
+"category.audio" = "аудиотехника";
+"category.electronics" = "электроника";
+"category.instruments" = "музыкальные инструменты";
+"category.porcelain" = "фарфор и посуда";
+"category.jewelry" = "украшения";
+"category.books" = "книги";
+"category.tools" = "инструменты";
+"category.fashion" = "одежда и аксессуары";
+"category.other" = "другое";
+
+/* Identification engines */
+"engine.localVision" = "текст и штрих-код (на телефоне)";
+"engine.localCoreML" = "распознавание изображения (на телефоне)";
+"engine.cloud" = "облачная проверка";
+"engine.manual" = "введено вручную";
+
+/* Settings (Phase 3+) */
+"settings.ai.valueCheck" = "Перепроверять в облаке дороже";
+"settings.ai.advanced" = "Облачная модель";
+"settings.ai.advanced.footer" = "Модель OpenAI и её цены в евро за миллион токенов. Проверьте актуальные цены на сайте OpenAI: от них зависит учёт бюджета.";
+"settings.ai.priceIn" = "Цена входа / 1M токенов";
+"settings.ai.priceOut" = "Цена ответа / 1M токенов";
+"settings.budget.footer" = "Платные запросы прекращаются автоматически при достижении лимита. Поиск цен на eBay и BrickLink бесплатный и в бюджет не входит.";
+"settings.capture" = "Захват с очков";
+"settings.capture.mode" = "Источник";
+"settings.capture.footer" = "Видеопоток (1600×1200) лучше читает этикетки, но занимает Wi-Fi и расходует больше батареи. Фото по Bluetooth (около 320×180) экономнее, но мелкий текст не читается.";
+"settings.voice.commands" = "Голосовые команды";
+"settings.marketplaces.footer" = "Cardmarket недоступен: доступ к его API выдаётся только одобренным приложениям. Карточки ищутся на eBay.";
+"settings.keys" = "Ключи API";
+"settings.keys.save" = "Сохранить ключи";
+"settings.keys.saved" = "Сохранено в связке ключей iPhone";
+"settings.keys.openai.footer" = "Нужен только для облачной проверки. Ключ хранится в связке ключей этого iPhone и никуда не передаётся, кроме OpenAI.";
+"settings.keys.ebay.footer" = "App ID (Client ID) и Cert ID (Client Secret) из developer.ebay.com → Application Keys (Production).";
+"settings.keys.bricklink.footer" = "Четыре значения со страницы bricklink.com/v2/api/register_consumer.page.";
+"settings.costs" = "Комиссии и доставка";
+"settings.costs.common" = "Для всех площадок";
+"settings.costs.feePercent" = "Комиссия, %";
+"settings.costs.fixedFee" = "Фиксированный сбор";
+"settings.costs.shipping" = "Доставка за ваш счёт";
+"settings.costs.other" = "Прочие расходы";
+"settings.device.model" = "Модель";
+"settings.device.firmware" = "Прошивка";
+"key.openai.apiKey" = "API-ключ";
+"key.ebay.clientID" = "Client ID";
+"key.ebay.clientSecret" = "Client Secret";
+"key.bricklink.consumerKey" = "Consumer Key";
+"key.bricklink.consumerSecret" = "Consumer Secret";
+"key.bricklink.token" = "Token Value";
+"key.bricklink.tokenSecret" = "Token Secret";
+
+/* Voice (spoken, SPEC §7) */
+"voice.unknownItem" = "предмет";
+"voice.notify" = "Интересная находка: %@.";
+"voice.highPriority" = "Очень выгодная находка: %@.";
+"voice.inspectCloser" = "Возможно, интересный предмет: %@. Подойдите ближе и осмотрите состояние и комплектность.";
+"voice.resale" = "Продаётся примерно за %@.";
+"voice.profit" = "Прибыль около %@.";
+"voice.profitRoi" = "Прибыль около %@, доходность %ld процентов.";
+"voice.maxPurchase" = "Выгодно брать до %@.";
+"voice.askingPrices" = "Цена по объявлениям, не по продажам.";
+"voice.euros" = "%ld евро";
+"voice.manual.lowValue" = "Не выгодно: продаётся примерно за %@.";
+"voice.manual.noPrice" = "Похоже на %@, но цену найти не удалось.";
+"voice.manual.unknown" = "Не удалось определить предмет. Поднесите этикетку или штрих-код ближе.";
+"voice.blurry" = "Кадр размыт, попробуйте ещё раз.";
+"voice.noGlasses" = "Очки не подключены.";
+"voice.saved" = "Сохранено.";
+"voice.ignored" = "Пропускаю.";
+"voice.paused" = "Сканирование на паузе.";
+"voice.resumed" = "Продолжаю сканирование.";
+"voice.priceSet" = "Цена %@ учтена. Прибыль около %@.";
+"voice.nothingToSave" = "Пока нечего сохранять.";
+"voice.noPermission" = "Нет доступа к микрофону или распознаванию речи.";
+"voice.notUnderstood" = "Команда не распознана.";

@@ -13,28 +13,40 @@ enum IngestOutcome {
     case failed
 }
 
-/// Composition root: owns the local SwiftData store, the singleton settings
-/// row (SPEC §8/§9), the active scan session, the on-device image cache,
-/// and the capture → Level 1 processing → observation pipeline.
-/// Everything is on-device; no accounts, no cloud sync.
+/// Speech stub for tests/previews.
+@MainActor
+final class SilentSpeech: SpeechSynthesizing {
+    private(set) var spoken: [String] = []
+    func speak(_ text: String) { spoken.append(text) }
+    func stop() {}
+}
+
+/// Composition root: owns the local SwiftData store, the settings row
+/// (SPEC §8/§9), the active scan session, the glasses services and the
+/// capture → processing → opportunity pipeline. Everything is on-device;
+/// no accounts, no cloud sync (SPEC §11).
 @MainActor
 final class AppEnvironment: ObservableObject {
-    /// Periodic capture cadence while scanning (SPEC §2: periodic capture
-    /// when no continuous stream is available). Vision OCR on an A15 takes
-    /// well under this, so frames never queue up.
+    /// Periodic capture cadence while scanning (SPEC §2).
     static let captureInterval: Duration = .seconds(2)
 
     /// Local-only store (SPEC §3, §11).
     let container: ModelContainer
-    /// CY03 connection stub (system Bluetooth state live; EyeVue protocol TODO).
+    /// CY03 BLE link (EyeVue protocol).
     let bluetooth: BluetoothService
-    /// Frame source (CY03 RTSP / BLE photo / Wi-Fi sync behind one seam).
+    /// Real glasses capture (nil in tests / when a custom capture is given).
+    let glasses: GlassesCaptureService?
+    /// Frame source used by the scan loop.
     let capture: ImageCapturing
     /// Where photos of kept observations live (SPEC §11).
     let imageCache: ImageCache
+    /// Keychain (real app) or in-memory (tests) API credentials.
+    let credentials: CredentialProviding
+    let network: NetworkMonitor
+    let voice: VoiceCommandListener
+    let speech: SpeechSynthesizing
 
-    /// The single settings row. Defaults encode SPEC §8 thresholds and the
-    /// SPEC §9 budget; see `AppSettings.init`.
+    /// The single settings row.
     private(set) var settings: AppSettings
 
     /// Active flea-market session, created lazily on the first capture.
@@ -45,20 +57,29 @@ final class AppEnvironment: ObservableObject {
     }
     /// Last automatic-pipeline verdict, for the Live Scanning status row.
     @Published private(set) var lastFrameDecision: FrameDecision?
+    /// True while an observation is being identified/priced.
+    @Published private(set) var isAnalyzing = false
 
     private let processor = LocalImageProcessor()
     private var duplicateFilter = DuplicateFilter()
     private var scanTask: Task<Void, Never>?
+    private(set) var pipeline: OpportunityPipeline!
+    private let remoteButtons = RemoteButtonHandler()
+    private var cancellables = Set<AnyCancellable>()
 
     init(inMemory: Bool = false,
-         capture: ImageCapturing = CaptureService(),
-         imageCache: ImageCache? = nil) {
+         capture: ImageCapturing? = nil,
+         imageCache: ImageCache? = nil,
+         credentials: CredentialProviding? = nil,
+         speech: SpeechSynthesizing? = nil) {
         let schema = Schema([
             ProductObservation.self,
             ProductIdentification.self,
             PriceEstimate.self,
             ScanSession.self,
             AppSettings.self,
+            APIUsageRecord.self,
+            PriceCacheEntry.self,
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         do {
@@ -68,26 +89,69 @@ final class AppEnvironment: ObservableObject {
             fatalError("AIScout: failed to create ModelContainer — \(error)")
         }
         bluetooth = BluetoothService()
-        self.capture = capture
+        if let capture {
+            self.capture = capture
+            glasses = nil
+        } else if inMemory {
+            self.capture = CaptureService()
+            glasses = nil
+        } else {
+            let real = GlassesCaptureService(bluetooth: bluetooth)
+            self.capture = real
+            glasses = real
+        }
         // In-memory (test) environments never touch the real image cache.
         self.imageCache = imageCache ?? (inMemory
             ? ImageCache(directory: FileManager.default.temporaryDirectory
                 .appendingPathComponent("AIScout-\(UUID().uuidString)", isDirectory: true))
             : .shared)
+        self.credentials = credentials ?? (inMemory ? InMemoryCredentials() : CredentialStore())
+        self.speech = speech ?? (inMemory ? SilentSpeech() : TTSService())
+        network = NetworkMonitor()
+        voice = VoiceCommandListener()
+
         let context = container.mainContext
         settings = AppSettings.fetchOrCreate(in: context)
         try? context.save()
+
+        let settings = self.settings
+        let network = self.network
+        let ebayMarketplace = { settings.ebayMarketplaceID }
+        let engine = PriceEngine(
+            context: context,
+            clients: [EbayClient(credentials: self.credentials, marketplaceID: ebayMarketplace),
+                      BrickLinkClient(credentials: self.credentials)],
+            isEnabled: { settings.isMarketplaceEnabled($0) },
+            isOnline: { network.isOnline })
+        pipeline = OpportunityPipeline(context: context,
+                                       settings: settings,
+                                       priceEngine: engine,
+                                       credentials: self.credentials,
+                                       imageCache: self.imageCache,
+                                       speech: self.speech,
+                                       isOnline: { network.isOnline })
+
+        // Research §5 "deferred" layer: retry pending lookups when the
+        // internet comes back (e.g. after leaving the glasses' Wi-Fi).
+        network.$isOnline
+            .removeDuplicates()
+            .filter { $0 }
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.pipeline.retryPending() }
+            }
+            .store(in: &cancellables)
     }
 
-    // MARK: - Capture pipeline (SPEC §4 Level 1)
+    // MARK: - Capture pipeline (SPEC §4)
 
     /// Runs one captured frame through the on-device pipeline:
     /// decode → quality gate + OCR + barcodes + aHash (`LocalImageProcessor`)
     /// → keep/reject (`FrameFilter`, `DuplicateFilter`) → for kept frames,
-    /// cache a metadata-free JPEG and persist a `ProductObservation`.
+    /// cache a metadata-free JPEG, persist a `ProductObservation`, then
+    /// identify, price, evaluate and announce (`OpportunityPipeline`).
     /// Rejected frames leave no trace on disk.
     @discardableResult
-    func ingest(_ captured: CapturedImage) async -> IngestOutcome {
+    func ingest(_ captured: CapturedImage, analyze: Bool = true) async -> IngestOutcome {
         guard let image = UIImage(data: captured.data) else { return .failed }
         let result: ImageProcessingResult
         do {
@@ -119,25 +183,51 @@ final class AppEnvironment: ObservableObject {
         }
         container.mainContext.insert(observation)
         try? container.mainContext.save()
+
+        if analyze {
+            isAnalyzing = true
+            await pipeline.process(observation, image: image)
+            isAnalyzing = false
+        }
         return .kept(observation, result)
     }
 
-    /// Starts/stops the periodic capture loop to match `isScanning`.
+    /// Starts/stops the periodic capture loop, the glasses' live video,
+    /// background keep-alive and the glasses' media buttons.
     private func updateScanLoop() {
         if isScanning {
             guard scanTask == nil else { return }
+            if glasses != nil {
+                AudioSessionManager.shared.startKeepAlive()
+                remoteButtons.activate { [weak self] command in self?.handle(command) }
+            }
             scanTask = Task { [weak self] in
+                await self?.startGlassesCapture()
                 await self?.runScanLoop()
             }
         } else {
             scanTask?.cancel()
             scanTask = nil
+            glasses?.stopLive()
+            // Back on normal internet: finish lookups deferred meanwhile.
+            Task { await pipeline.retryPending() }
+            if glasses != nil {
+                remoteButtons.deactivate()
+                AudioSessionManager.shared.stopKeepAlive()
+            }
+        }
+    }
+
+    private func startGlassesCapture() async {
+        guard let glasses else { return }
+        glasses.mode = settings.captureMode
+        if settings.captureMode == .liveStream, bluetooth.isLinkReady {
+            await glasses.startLive()
         }
     }
 
     /// Asks the capture seam for a still every `captureInterval`. When no
-    /// source is active (`captureStill()` returns nil — the case until the
-    /// CY03 protocol lands) the loop just idles cheaply.
+    /// source is active (`captureStill()` returns nil) the loop idles.
     private func runScanLoop() async {
         while !Task.isCancelled && isScanning {
             if let frame = await capture.captureStill() {
@@ -147,11 +237,81 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    // MARK: - Sessions & captures
+    // MARK: - Commands (voice, glasses buttons, UI)
 
-    /// Manual capture without an image (button on Live Scanning while no
-    /// CY03 capture source exists): records an empty observation so the
-    /// session/history UI stays usable.
+    /// Handles a voice command or a glasses button (SPEC §7).
+    func handle(_ command: VoiceCommand) {
+        switch command {
+        case .analyze:
+            Task { await analyzeNow() }
+        case .save:
+            guard let target = pipeline.lastAnnounced else { return speak("voice.nothingToSave") }
+            pipeline.setDecision(.saved, for: target)
+            speak("voice.saved")
+        case .ignore:
+            guard let target = pipeline.lastAnnounced else { return }
+            pipeline.setDecision(.ignored, for: target)
+            speak("voice.ignored")
+        case .repeatLast:
+            pipeline.repeatLastAnnouncement()
+        case .pauseScanning:
+            isScanning = false
+            speak("voice.paused")
+        case .resumeScanning:
+            isScanning = true
+            speak("voice.resumed")
+        case let .setPrice(value):
+            guard let target = pipeline.lastAnnounced else { return speak("voice.nothingToSave") }
+            pipeline.setPurchasePrice(value, for: target, source: "voice")
+            if let profit = target.priceEstimate?.netProfit {
+                speech.speak(String(format: L10n.t("voice.priceSet"),
+                                    Announcer.spokenEuros(value), Announcer.spokenEuros(profit)))
+            }
+        }
+    }
+
+    /// Push-to-talk: listens briefly and executes the command.
+    func listenForCommand() {
+        guard settings.voiceCommandsEnabled else { return }
+        Task {
+            guard await VoiceCommandListener.requestPermissions() else {
+                return speak("voice.noPermission")
+            }
+            voice.listen { [weak self] command in
+                guard let self else { return }
+                if let command { self.handle(command) } else { self.speak("voice.notUnderstood") }
+            }
+        }
+    }
+
+    /// "Analyse this": one still from the glasses, treated as deliberate.
+    func analyzeNow() async {
+        guard var frame = await capture.captureStill() else {
+            return speak("voice.noGlasses")
+        }
+        frame.source = .manual
+        if case let .rejected(decision, _) = await ingest(frame), decision == .rejectedBlurry {
+            speak("voice.blurry")
+        }
+    }
+
+    /// Downloads full-resolution photos from the glasses and analyses them.
+    func syncGlassesPhotos() async -> Int {
+        guard let glasses else { return 0 }
+        let photos = await glasses.syncSavedPhotos()
+        for photo in photos { await ingest(photo) }
+        await pipeline.retryPending()
+        return photos.count
+    }
+
+    private func speak(_ key: String) {
+        speech.speak(L10n.t(key))
+    }
+
+    // MARK: - Sessions
+
+    /// Manual capture without an image (no glasses connected): records an
+    /// empty observation so the session/history UI stays usable.
     @discardableResult
     func recordManualCapture() -> ProductObservation {
         let session = ensureActiveSession()
@@ -167,6 +327,7 @@ final class AppEnvironment: ObservableObject {
         session.endedAt = Date()
         currentSession = nil
         duplicateFilter.reset()
+        pipeline.resetSession()
         try? container.mainContext.save()
     }
 
@@ -174,6 +335,7 @@ final class AppEnvironment: ObservableObject {
     func discardCurrentSession() {
         currentSession = nil
         duplicateFilter.reset()
+        pipeline.resetSession()
         lastFrameDecision = nil
     }
 
