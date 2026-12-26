@@ -5,15 +5,15 @@
 > while building. Run them in order: the **IMPORTANT** block first, because
 > everything else depends on it.
 >
-> Result column: ☐ not run · ✅ pass · ❌ fail (write what happened).
+> Result column: ☐ not run · ◐ partly checked · ✅ pass · ❌ fail (write what happened).
 
 ## IMPORTANT — run first
 
 | ID | Check | How | Result |
 |---|---|---|---|
 | **T-00** | **The project compiles** (app + tests) | GitHub → Actions → "iOS CI (manual)" → Run workflow, or on a Mac: `cd ios && xcodegen generate && xcodebuild test -scheme AIScout -destination 'platform=iOS Simulator,name=iPhone 14'` | ☐ |
-| **T-01** | **All unit tests pass** (old 52 + the new ones below) | same run | ☐ |
-| **T-02** | App launches on the simulator, all four tabs open, Settings → «Ключи API» saves and re-shows values | Xcode → Run | ☐ |
+| **T-01** | **All unit tests pass** (old 52 + the new ones below) | same run | ✅ 2026-12-26: 156/156 after running Vision CPU-only in the simulator (2 pipeline tests had failed) |
+| **T-02** | App launches on the simulator, all four tabs open, Settings → «Ключи API» saves and re-shows values | Xcode → Run | ◐ 2026-12-26: app launches; tabs and API-key screen not yet checked |
 | **T-03** | Photo picker path end-to-end: «Проверка распознавания» → photo of a LEGO box / product with barcode → observation appears in «Находки», detail screen opens | simulator | ☐ |
 
 Likely compile issues to look at first if T-00 fails: Swift concurrency
