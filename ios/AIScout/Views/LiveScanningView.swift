@@ -81,8 +81,13 @@ struct LiveScanningView: View {
                 }
             }
             .navigationTitle(L10n.t("tab.scanning"))
-            .task(id: pickedPhoto) {
-                await processPickedPhoto()
+            // Not `.task(id:)`: that re-runs every time the tab reappears,
+            // which re-ingested and re-announced the last picked photo.
+            // The selection is consumed once, then cleared.
+            .onChange(of: pickedPhoto) { _, item in
+                guard let item else { return }
+                pickedPhoto = nil
+                Task { await processPickedPhoto(item) }
             }
         }
     }
@@ -201,8 +206,7 @@ struct LiveScanningView: View {
     /// OCR/barcodes stored), a blurry one is rejected. All pixel work
     /// happens off the main thread inside `LocalImageProcessor`.
     @MainActor
-    private func processPickedPhoto() async {
-        guard let item = pickedPhoto else { return }
+    private func processPickedPhoto(_ item: PhotosPickerItem) async {
         isProcessingPhoto = true
         photoResult = nil
         photoDecision = nil

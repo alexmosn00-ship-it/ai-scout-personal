@@ -13,8 +13,8 @@
 |---|---|---|---|
 | **T-00** | **The project compiles** (app + tests) | GitHub → Actions → "iOS CI (manual)" → Run workflow, or on a Mac: `cd ios && xcodegen generate && xcodebuild test -scheme AIScout -destination 'platform=iOS Simulator,name=iPhone 14'` | ☐ |
 | **T-01** | **All unit tests pass** (old 52 + the new ones below) | same run | ✅ 2026-12-26: 156/156 after running Vision CPU-only in the simulator (2 pipeline tests had failed) |
-| **T-02** | App launches on the simulator, all four tabs open, Settings → «Ключи API» saves and re-shows values | Xcode → Run | ◐ 2026-12-26: app launches; tabs and API-key screen not yet checked |
-| **T-03** | Photo picker path end-to-end: «Проверка распознавания» → photo of a LEGO box / product with barcode → observation appears in «Находки», detail screen opens | simulator | ☐ |
+| **T-02** | App launches on the simulator, all four tabs open, Settings → «Ключи API» saves and re-shows values | Xcode → Run | ✅ 2026-12-26 on the owner's iPhone 14 (iOS 27.2.1) |
+| **T-03** | Photo picker path end-to-end: «Проверка распознавания» → photo of a LEGO box / product with barcode → observation appears in «Находки», detail screen opens | simulator | ✅ 2026-12-26 on iPhone. Bug found: the picked photo was re-ingested and re-announced every time the tab reappeared (`.task(id:)`), fixed — re-check once |
 
 Likely compile issues to look at first if T-00 fails: Swift concurrency
 isolation (`@MainActor` on `ImageCapturing`, `MarketplaceClient`,
@@ -47,7 +47,7 @@ same glasses family; none of it is confirmed on **your** unit.
 | **HW-07** ⚠ | Glasses buttons/touch while scanning | play/pause → analyse, next → save, previous → repeat (D-18). Note what each gesture actually does | ☐ |
 | **HW-08** ⚠ | Locked phone, 30 min scanning | app keeps capturing and speaking; note battery drop of phone and glasses (D-05) | ☐ |
 | **HW-09** | Speech through the glasses' speakers | Russian voice, understandable outdoors | ☐ |
-| **HW-10** | Push-to-talk: «проанализируй», «сохрани», «цена пятнадцать», «пауза» | each works; transcript shown under the button | ☐ |
+| **HW-10** | Push-to-talk: «проанализируй», «сохрани», «цена пятнадцать», «пауза» | each works; transcript shown under the button | ✅ 2026-12-26 (iPhone mic) |
 | **HW-11** | Glasses battery ≤ 20 % | Wi-Fi refused → app falls back to BLE photos, no crash | ☐ |
 | **HW-12** | «Фото в полном качестве (на очки)» | photo appears in the glasses' memory (picked up by HW-06) | ☐ |
 
