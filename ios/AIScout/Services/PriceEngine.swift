@@ -49,15 +49,19 @@ final class PriceEngine {
 
     private let context: ModelContext
     private let clients: [MarketplaceClient]
+    /// Paid OpenAI web search (DECISIONS D-33); used per `PriceSourceMode`.
+    private let aiClient: MarketplaceClient?
     private let isEnabled: (String) -> Bool
     private let isOnline: () -> Bool
 
     init(context: ModelContext,
          clients: [MarketplaceClient],
+         aiClient: MarketplaceClient? = nil,
          isEnabled: @escaping (String) -> Bool,
          isOnline: @escaping () -> Bool) {
         self.context = context
         self.clients = clients
+        self.aiClient = aiClient
         self.isEnabled = isEnabled
         self.isOnline = isOnline
     }
@@ -74,8 +78,45 @@ final class PriceEngine {
         return PriceQuery(searchText: text, gtin: draft.gtin, legoSetNumber: lego, category: draft.category)
     }
 
-    func research(_ query: PriceQuery) async throws -> PriceResearch {
-        let candidates = clients.filter { isEnabled($0.name) && $0.canHandle(query) }
+    /// Price research from the sources `mode` allows (DECISIONS D-33).
+    /// `.combined`: free marketplaces first; OpenAI web search only when
+    /// they have no keys or found nothing (never when merely offline).
+    func research(_ query: PriceQuery,
+                  mode: PriceSourceMode = .marketplacesOnly) async throws -> PriceResearch {
+        switch mode {
+        case .marketplacesOnly:
+            return try await research(query, from: marketplaces(for: query))
+        case .openAIOnly:
+            return try await aiResearch(query)
+        case .combined:
+            do {
+                return try await research(query, from: marketplaces(for: query))
+            } catch PriceEngineError.offline {
+                throw PriceEngineError.offline
+            } catch {
+                do {
+                    return try await aiResearch(query)
+                } catch PriceEngineError.noMarketplace {
+                    // OpenAI unavailable too: report the marketplaces' reason.
+                    throw error
+                }
+            }
+        }
+    }
+
+    private func marketplaces(for query: PriceQuery) -> [MarketplaceClient] {
+        clients.filter { isEnabled($0.name) && $0.canHandle(query) }
+    }
+
+    /// Web-search prices are an AI estimate, never a confirmed sale (SPEC §5).
+    private func aiResearch(_ query: PriceQuery) async throws -> PriceResearch {
+        guard let aiClient, aiClient.canHandle(query) else { throw PriceEngineError.noMarketplace }
+        var research = try await research(query, from: [aiClient])
+        research.evidenceKind = .estimatedValue
+        return research
+    }
+
+    private func research(_ query: PriceQuery, from candidates: [MarketplaceClient]) async throws -> PriceResearch {
         guard !candidates.isEmpty else { throw PriceEngineError.noMarketplace }
 
         var comparables: [PriceComparable] = []

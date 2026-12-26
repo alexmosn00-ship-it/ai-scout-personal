@@ -60,6 +60,8 @@ same glasses family; none of it is confirmed on **your** unit.
 | **API-03** ⚠ | OpenAI key → «Проверить через облако» on an unclear item | identification becomes «облачная проверка»; Dashboard budget increases by ~€0.001. **Check model name and prices on openai.com** (D-10) | ☐ |
 | **API-04** | Set budget to €0 → cloud check | refused, «Бюджет исчерпан» on Dashboard | ☐ |
 | **API-05** | Airplane mode → capture item with barcode | «поиск цены отложен»; after airplane mode off → price appears and is announced | ☐ |
+| **API-06** ⚠ | OpenAI key, «Источник цен» = «Только OpenAI» (or combined without eBay keys) → item with a clear name | price «оценка, не подтверждено», marketplace OpenAI, voice says «оценка ИИ»; Dashboard spend +≈€0.013; compare with the OpenAI usage page (D-33) | ☐ |
+| **API-07** | Combined mode with eBay keys → unclear branded item | identification «облачная проверка», then price from eBay (not OpenAI) | ☐ |
 
 ## Field test
 

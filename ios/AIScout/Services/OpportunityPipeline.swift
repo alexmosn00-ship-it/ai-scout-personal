@@ -49,6 +49,23 @@ final class OpportunityPipeline {
         draft.brand != nil || draft.gtin != nil || valuableCategories.contains(draft.category)
     }
 
+    /// A barcode or a LEGO set number already names the exact product.
+    nonisolated static func hasExactIdentity(_ draft: IdentificationDraft) -> Bool {
+        draft.gtin != nil || (draft.category == .lego && draft.sku != nil)
+    }
+
+    /// Whether to ask OpenAI what the item is before pricing it.
+    /// Weak guesses always (if interesting); in `.combined` mode also
+    /// confident guesses without an exact identity, so the free
+    /// marketplace search runs on a precise query (DECISIONS D-33).
+    nonisolated static func wantsCloudIdentification(_ draft: IdentificationDraft, isManual: Bool,
+                                                     mode: PriceSourceMode,
+                                                     uncertainBelow: Double) -> Bool {
+        guard isManual || isPotentiallyInteresting(draft) else { return false }
+        if draft.confidence < uncertainBelow { return true }
+        return mode == .combined && !hasExactIdentity(draft)
+    }
+
     init(context: ModelContext,
          settings: AppSettings,
          priceEngine: PriceEngine,
@@ -80,11 +97,12 @@ final class OpportunityPipeline {
                                              labels: labels)
         let tagPrice = draft.priceTag
 
-        // Cloud only for weak guesses that hint at value (or a deliberate
-        // manual capture) — otherwise every stall photo would spend money
-        // (DECISIONS D-21).
-        if draft.confidence < settings.uncertainIdentificationConfidence,
-           observation.source == .manual || Self.isPotentiallyInteresting(draft) {
+        // Cloud only for items that hint at value (or a deliberate manual
+        // capture) — otherwise every stall photo would spend money
+        // (DECISIONS D-21, D-33).
+        if Self.wantsCloudIdentification(draft, isManual: observation.source == .manual,
+                                         mode: settings.priceSourceMode,
+                                         uncertainBelow: settings.uncertainIdentificationConfidence) {
             draft = await cloudCheck(observation, draft: draft) ?? draft
         }
         save(draft, to: observation)
@@ -179,7 +197,7 @@ final class OpportunityPipeline {
             return
         }
         do {
-            let research = try await priceEngine.research(query)
+            let research = try await priceEngine.research(query, mode: settings.priceSourceMode)
             apply(research, to: observation, tagPrice: tagPrice)
             observation.isPricePending = false
         } catch PriceEngineError.offline {
@@ -322,7 +340,8 @@ final class OpportunityPipeline {
             netProfit: estimate?.netProfit,
             roiPercent: estimate?.roiPercent,
             maxPurchasePrice: estimate?.maxPurchasePrice(targetProfit: settings.lowPriorityMaxNetProfit),
-            isUncertainPrice: estimate?.isUncertain ?? false)
+            isUncertainPrice: estimate?.isUncertain ?? false,
+            isAIEstimate: estimate?.evidenceKind == .estimatedValue)
         let text = Announcer.text(for: facts)
         observation.announcement = text
         observation.notifiedAt = Date()

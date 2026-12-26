@@ -39,6 +39,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.thresholds, OpportunityThresholds()) // SPEC §8
         XCTAssertEqual(settings.monthlyBudgetEUR, 5)                 // SPEC §9
         XCTAssertEqual(settings.aiMode, .hybrid)
+        XCTAssertEqual(settings.priceSourceMode, .combined)
     }
 
     // MARK: Persistence

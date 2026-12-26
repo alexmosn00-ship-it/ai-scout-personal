@@ -72,6 +72,16 @@ extension AIMode {
     }
 }
 
+extension PriceSourceMode {
+    var localizedKey: String {
+        switch self {
+        case .marketplacesOnly: return "priceSource.marketplacesOnly"
+        case .openAIOnly: return "priceSource.openAIOnly"
+        case .combined: return "priceSource.combined"
+        }
+    }
+}
+
 extension FrameDecision {
     var localizedKey: String {
         switch self {

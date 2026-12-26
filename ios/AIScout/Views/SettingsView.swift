@@ -86,6 +86,11 @@ struct SettingsView: View {
 
                 // SPEC §5/§6 — marketplaces, keys, selling costs.
                 Section {
+                    Picker(L10n.t("priceSource"), selection: $settings.priceSourceMode) {
+                        ForEach(PriceSourceMode.allCases, id: \.self) { mode in
+                            Text(L10n.t(mode.localizedKey)).tag(mode)
+                        }
+                    }
                     Toggle(L10n.t("settings.marketplaces.ebay"),
                            isOn: $settings.marketplaceEbayEnabled)
                     Toggle(L10n.t("settings.marketplaces.bricklink"),
@@ -102,7 +107,8 @@ struct SettingsView: View {
                 } header: {
                     Text(L10n.t("settings.marketplaces"))
                 } footer: {
-                    Text(L10n.t("settings.marketplaces.footer"))
+                    Text(L10n.t("priceSource.footer." + settings.priceSourceMode.rawValue)
+                         + "\n\n" + L10n.t("settings.marketplaces.footer"))
                 }
 
                 // SPEC §10 — device connection.
@@ -270,6 +276,10 @@ struct CloudModelSettings: View {
                 Stepper(value: $settings.openAIOutputPricePerMillion, in: 0...50, step: 0.1) {
                     LabeledContent(L10n.t("settings.ai.priceOut"),
                                    value: Fmt.money(settings.openAIOutputPricePerMillion))
+                }
+                Stepper(value: $settings.openAIWebSearchPricePerCallEUR, in: 0...0.1, step: 0.001) {
+                    LabeledContent(L10n.t("settings.ai.priceSearch"),
+                                   value: String(format: "%.3f €", settings.openAIWebSearchPricePerCallEUR))
                 }
             } footer: {
                 Text(L10n.t("settings.ai.advanced.footer"))

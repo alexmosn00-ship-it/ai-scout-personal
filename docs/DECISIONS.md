@@ -50,6 +50,7 @@
 | D-30 | Phase 6 | Profit margin behind "worth buying up to" | The notify threshold (€15) | CONFIRMED |
 | D-31 | Phase 7 | Manual "analyse" with a boring result | Always answer by voice | CONFIRMED |
 | D-32 | Phase 5 | Lookups while on the glasses' Wi-Fi | Defer and retry automatically | CONFIRMED |
+| D-33 | Phase 5 | Price source | Switchable: eBay/BrickLink only, OpenAI web search only, or combined (default) | CHOSEN BY OWNER |
 
 ---
 
@@ -246,6 +247,37 @@
   retried automatically when the network returns, when scanning stops and
   after a photo sync. The spoken announcement then comes late.
 - **Change in.** `PriceEngine.isConnectivity`, `OpportunityPipeline.retryPending`.
+
+### D-33 Price source (owner request, 2026-12-26)
+- **Why.** The eBay developer account was still under review, so there were no
+  prices at all. Items scanned without any price source now wait
+  («поиск цены отложен») and are priced when keys are saved.
+- **Modes** (Настройки → Маркетплейсы → «Источник цен»):
+  - *Только eBay/BrickLink*: free marketplace APIs only.
+  - *Только OpenAI*: OpenAI Responses API with the built-in `web_search`
+    tool, location DE, at most 2 searches per lookup.
+  - *Комбинированный* (default): OpenAI first identifies every item that hints
+    at value and has no barcode/LEGO set number (so eBay gets a precise
+    query), then eBay/BrickLink price it for free. Only if they have no keys
+    or find nothing does OpenAI search the web. Offline → deferred, no spend.
+    Without an OpenAI key (or in «Только локально») it behaves like
+    *Только eBay/BrickLink*.
+- **Labelling.** Web-search prices are always «оценка, не подтверждено»
+  (`.estimatedValue`), marketplace «OpenAI», higher risk, and the voice adds
+  «Цена — оценка ИИ по интернету». Listing prices the model found are still
+  discounted × 0.85 (D-12).
+- **Cost.** $10 / 1,000 searches + 8,000 input tokens per search for
+  gpt-4.1-mini (OpenAI pricing page, 2026-12) ≈ €0.013 per lookup; worst case
+  (2 searches) ≈ €0.03 is checked against the €5 cap before every call. The
+  real cost is recorded as `openai.websearch`. Results are cached 7 days.
+  The combined mode's extra identification calls cost ≈ €0.0007 each (D-10).
+- **Risk.** JSON output is requested in the prompt (structured-output mode with
+  web search is not confirmed), parsed leniently. Whether `usage.input_tokens`
+  already contains the 8,000-token block is unverified; if it does, the
+  ledger over-counts (safe side). Check on the OpenAI usage page (API-06).
+- **Change in.** `PriceSourceMode`, `AIPriceSearch`, `PriceEngine.research(_:mode:)`,
+  `OpportunityPipeline.wantsCloudIdentification`,
+  `AppSettings.openAIWebSearchPricePerCallEUR`.
 
 ## Profit (Phase 6)
 

@@ -205,7 +205,7 @@
 "risk.level.high" = "высокий";
 "risk.identification" = "Предмет распознан неуверенно.";
 "risk.askingPrices" = "Цены из объявлений, а не из продаж.";
-"risk.noComparables" = "Нет сравнимых предложений.";
+"risk.noComparables" = "Цена — оценка, не подтверждена продажами.";
 "risk.fewComparables" = "Мало сравнимых предложений.";
 "risk.spread" = "Большой разброс цен.";
 
@@ -290,3 +290,14 @@
 "voice.nothingToSave" = "Пока нечего сохранять.";
 "voice.noPermission" = "Нет доступа к микрофону или распознаванию речи.";
 "voice.notUnderstood" = "Команда не распознана.";
+
+/* Price source (DECISIONS D-33) */
+"priceSource" = "Источник цен";
+"priceSource.marketplacesOnly" = "Только eBay/BrickLink";
+"priceSource.openAIOnly" = "Только OpenAI";
+"priceSource.combined" = "Комбинированный";
+"priceSource.footer.marketplacesOnly" = "Цены только с eBay и BrickLink: бесплатно, нужны их ключи.";
+"priceSource.footer.openAIOnly" = "Цену ищет OpenAI в интернете: около 1,3 цента за поиск, ответы кэшируются на 7 дней. Это оценка ИИ, а не подтверждённая продажа.";
+"priceSource.footer.combined" = "Сначала OpenAI уточняет, что это за вещь, затем цена ищется на eBay/BrickLink бесплатно. Если там нет ключей или ничего не нашлось — цену ищет OpenAI в интернете (оценка ИИ, ≈1,3 цента). Без ключа OpenAI работает как «Только eBay/BrickLink».";
+"settings.ai.priceSearch" = "Веб-поиск, за запрос";
+"voice.aiEstimate" = "Цена — оценка ИИ по интернету.";

@@ -32,6 +32,8 @@ enum Announcer {
         var roiPercent: Double?
         var maxPurchasePrice: Double?
         var isUncertainPrice: Bool
+        /// Price is an estimate (OpenAI web search), not marketplace data.
+        var isAIEstimate: Bool = false
     }
 
     static func text(for facts: Facts) -> String {
@@ -55,7 +57,9 @@ enum Announcer {
         } else if let max = facts.maxPurchasePrice, max > 0 {
             parts.append(String(format: L10n.t("voice.maxPurchase"), spokenEuros(max)))
         }
-        if facts.isUncertainPrice {
+        if facts.isAIEstimate {
+            parts.append(L10n.t("voice.aiEstimate"))
+        } else if facts.isUncertainPrice {
             parts.append(L10n.t("voice.askingPrices"))
         }
         return parts.joined(separator: " ")

@@ -117,10 +117,12 @@ final class AppEnvironment: ObservableObject {
         let settings = self.settings
         let network = self.network
         let ebayMarketplace = { settings.ebayMarketplaceID }
+        let ledger = BudgetLedger(context: context, settings: settings)
         let engine = PriceEngine(
             context: context,
             clients: [EbayClient(credentials: self.credentials, marketplaceID: ebayMarketplace),
                       BrickLinkClient(credentials: self.credentials)],
+            aiClient: AIPriceSearchClient(credentials: self.credentials, settings: settings, ledger: ledger),
             isEnabled: { settings.isMarketplaceEnabled($0) },
             isOnline: { network.isOnline })
         pipeline = OpportunityPipeline(context: context,

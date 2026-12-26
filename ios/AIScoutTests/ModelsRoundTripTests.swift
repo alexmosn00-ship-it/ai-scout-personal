@@ -284,6 +284,7 @@ final class ModelsRoundTripTests: XCTestCase {
         assertRawValueRoundTrip(OpportunityPriority.self)
         assertRawValueRoundTrip(UserDecision.self)
         assertRawValueRoundTrip(AIMode.self)
+        assertRawValueRoundTrip(PriceSourceMode.self)
         assertRawValueRoundTrip(PriceEvidenceKind.self)
         assertRawValueRoundTrip(RiskLevel.self)
         assertRawValueRoundTrip(IdentificationEngine.self)

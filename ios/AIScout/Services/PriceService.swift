@@ -74,8 +74,15 @@ enum PriceAggregator {
         let prices = trimOutliers(pool.map(\.price).sorted())
         guard let median = median(prices), median > 0 else { return nil }
         let q1 = quantile(prices, 0.25), q3 = quantile(prices, 0.75)
-        let evidence: PriceEvidenceKind = sold.isEmpty ? .activeListing : .soldPrice
-        let expected = evidence == .soldPrice ? median : median * askingToSaleFactor
+        let evidence: PriceEvidenceKind
+        if !sold.isEmpty {
+            evidence = .soldPrice
+        } else if pool.allSatisfy({ $0.evidence == .estimatedValue }) {
+            evidence = .estimatedValue  // already a sale-price estimate
+        } else {
+            evidence = .activeListing
+        }
+        let expected = evidence == .activeListing ? median * askingToSaleFactor : median
 
         let marketplaces = Set(pool.map(\.marketplace)).sorted()
         return PriceResearch(expectedResalePrice: (expected * 100).rounded() / 100,

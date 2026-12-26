@@ -93,6 +93,9 @@ final class LocalizationTests: XCTestCase {
         keys += IdentificationEngine.allCases.map { "engine.\($0.rawValue)" }
         keys += UserDecision.allCases.map { "decision.\($0.rawValue)" }
         keys += CaptureMode.allCases.map(\.localizedKey)
+        keys += PriceSourceMode.allCases.map(\.localizedKey)
+        keys += PriceSourceMode.allCases.map { "priceSource.footer.\($0.rawValue)" }
+        keys += ["priceSource", "settings.ai.priceSearch", "voice.aiEstimate"]
         keys += CredentialKey.allCases.map { "key.\($0.rawValue)" }
         keys += ["risk.identification", "risk.askingPrices", "risk.noComparables",
                  "risk.fewComparables", "risk.spread",

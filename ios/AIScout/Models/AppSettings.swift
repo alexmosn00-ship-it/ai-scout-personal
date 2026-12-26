@@ -10,6 +10,17 @@ enum AIMode: String, Codable, CaseIterable {
     case hybrid
 }
 
+/// Where resale prices come from (DECISIONS D-33).
+enum PriceSourceMode: String, Codable, CaseIterable {
+    /// Free marketplace APIs only (eBay, BrickLink).
+    case marketplacesOnly
+    /// OpenAI web search only — paid, an AI estimate, never a confirmed sale.
+    case openAIOnly
+    /// OpenAI identifies the item first, then eBay/BrickLink price it for
+    /// free; OpenAI web search only when they have no keys or no results.
+    case combined
+}
+
 /// App-wide settings, stored as a single local row (SPEC §10 "Settings",
 /// §8 thresholds, §9 budget). No accounts, no cloud sync (SPEC §11).
 @Model
@@ -66,12 +77,21 @@ final class AppSettings {
     /// Cloud re-check for locally confident items worth at least this
     /// (SPEC §4 "particularly valuable", DECISIONS D-15).
     var cloudCheckValueThresholdEUR: Double = 100
+    /// `PriceSourceMode` raw value (DECISIONS D-33).
+    var priceSourceModeRaw: String = PriceSourceMode.combined.rawValue
+    /// OpenAI web-search tool fee per search call, EUR (≈ $10 / 1,000).
+    var openAIWebSearchPricePerCallEUR: Double = 0.01
 
     // MARK: Typed accessors (raw storage is String for Codable enums)
 
     var captureMode: CaptureMode {
         get { CaptureMode(rawValue: captureModeRaw) ?? .liveStream }
         set { captureModeRaw = newValue.rawValue }
+    }
+
+    var priceSourceMode: PriceSourceMode {
+        get { PriceSourceMode(rawValue: priceSourceModeRaw) ?? .combined }
+        set { priceSourceModeRaw = newValue.rawValue }
     }
 
     /// Selling costs for the marketplace an estimate came from.

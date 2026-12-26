@@ -1,4 +1,5 @@
 import ImageIO
+import SwiftData
 import UIKit
 import XCTest
 @testable import AIScout
@@ -257,5 +258,228 @@ extension LocalIdentifierTests {
         XCTAssertEqual(LocalIdentifier.identify(text: "Rosenthal", barcodes: [], labels: []).searchQuery, "Rosenthal")
         XCTAssertEqual(LocalIdentifier.identify(text: "Studio Linie\nRosenthal", barcodes: [], labels: []).searchQuery,
                        "Rosenthal Studio Linie")
+    }
+}
+
+// MARK: - OpenAI web-search prices (DECISIONS D-33)
+
+final class AIPriceSearchTests: XCTestCase {
+    private let query = PriceQuery(searchText: "Canon AE-1 Program", gtin: nil,
+                                   legoSetNumber: nil, category: .cameras)
+
+    /// A Responses API answer with two searches and a fenced JSON reply.
+    private func response(text: String, searches: Int = 2) -> Data {
+        var output: [[String: Any]] = (0..<searches).map { _ in
+            ["type": "web_search_call", "status": "completed"]
+        }
+        output.append(["type": "message", "role": "assistant", "content": [
+            ["type": "output_text", "text": text, "annotations": []],
+        ]])
+        let root: [String: Any] = ["output": output,
+                                   "usage": ["input_tokens": 1_200, "output_tokens": 300]]
+        return try! JSONSerialization.data(withJSONObject: root)
+    }
+
+    func testRequestUsesWebSearchInGermanyWithCappedCalls() throws {
+        let body = AIPriceSearch.requestBody(for: query, model: "gpt-4.1-mini")
+        XCTAssertEqual(body["model"] as? String, "gpt-4.1-mini")
+        XCTAssertEqual(body["max_tool_calls"] as? Int, AIPriceSearch.maxSearchCalls)
+        let tool = try XCTUnwrap((body["tools"] as? [[String: Any]])?.first)
+        XCTAssertEqual(tool["type"] as? String, "web_search")
+        XCTAssertEqual((tool["user_location"] as? [String: String])?["country"], "DE")
+        XCTAssertTrue((body["input"] as? String)?.contains("Canon AE-1 Program") == true)
+        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: body))
+    }
+
+    func testParsesSoldAndListingPricesAndSkipsOtherCurrencies() throws {
+        let text = """
+        Here you go:
+        ```json
+        {"results":[
+          {"title":"Canon AE-1 Program body","price":95,"kind":"sold","source":"eBay","url":"https://ebay.de/itm/1"},
+          {"title":"Canon AE-1 Program","price":120.5,"kind":"listing","source":"Kleinanzeigen","url":null},
+          {"title":"Canon AE-1 Program","price":150,"currency":"USD","kind":"sold","source":"eBay.com"},
+          {"title":"no price","kind":"sold"}
+        ],"estimate":null}
+        ```
+        """
+        let found = try AIPriceSearch.comparables(in: response(text: text))
+        XCTAssertEqual(found.count, 2)
+        XCTAssertEqual(found[0].evidence, .soldPrice)
+        XCTAssertEqual(found[0].price, 95)
+        XCTAssertEqual(found[0].title, "eBay: Canon AE-1 Program body")
+        XCTAssertEqual(found[0].listingURL, "https://ebay.de/itm/1")
+        XCTAssertEqual(found[1].evidence, .activeListing)
+        XCTAssertTrue(found.allSatisfy { $0.marketplace == "OpenAI" && $0.currencyCode == "EUR" })
+    }
+
+    func testEstimateOnlyAnswerBecomesOneEstimate() throws {
+        let found = try AIPriceSearch.comparables(in: response(text: #"{"results":[],"estimate":80}"#))
+        XCTAssertEqual(found.map(\.evidence), [.estimatedValue])
+        XCTAssertEqual(found.first?.price, 80)
+        XCTAssertEqual(try AIPriceSearch.comparables(in: response(text: #"{"results":[],"estimate":null}"#)), [])
+    }
+
+    func testProseWithoutJSONIsABadResponse() {
+        XCTAssertThrowsError(try AIPriceSearch.comparables(in: response(text: "Sorry, nothing found.")))
+        XCTAssertThrowsError(try AIPriceSearch.comparables(in: Data("{}".utf8)))
+    }
+
+    func testUsageCountsSearchCallsAndCostIncludesSearchFees() throws {
+        let usage = try XCTUnwrap(AIPriceSearch.usage(in: response(text: "{}", searches: 2)))
+        XCTAssertEqual(usage, AIPriceSearch.Usage(searchCalls: 2, inputTokens: 1_200, outputTokens: 300))
+        // 2 × €0.01 + (1,200 + 2 × 8,000) × 0.40/1M + 300 × 1.60/1M
+        let cost = AIPriceSearch.cost(usage, pricePerCall: 0.01,
+                                      inputPricePerMillion: 0.40, outputPricePerMillion: 1.60)
+        XCTAssertEqual(cost, 0.02 + 17_200 * 0.40 / 1_000_000 + 300 * 1.60 / 1_000_000, accuracy: 1e-9)
+        XCTAssertNil(AIPriceSearch.usage(in: Data("{}".utf8)))
+    }
+
+    func testWorstCaseFitsTheMonthlyBudgetManyTimes() {
+        let worst = AIPriceSearch.worstCaseCost(pricePerCall: 0.01, inputPricePerMillion: 0.40,
+                                                outputPricePerMillion: 1.60)
+        XCTAssertLessThan(worst, 0.04)
+        XCTAssertGreaterThan(worst, 0.02)
+    }
+
+    func testEstimatesAreNotDiscountedLikeAskingPrices() throws {
+        let research = try XCTUnwrap(PriceAggregator.aggregate([
+            PriceComparable(title: nil, price: 80, currencyCode: "EUR", evidence: .estimatedValue,
+                            marketplace: "OpenAI", listingURL: nil),
+        ]))
+        XCTAssertEqual(research.evidenceKind, .estimatedValue)
+        XCTAssertEqual(research.expectedResalePrice, 80)
+    }
+}
+
+/// Source selection per `PriceSourceMode` (DECISIONS D-33).
+@MainActor
+final class PriceSourceModeTests: XCTestCase {
+    // Fresh in-memory store per test (no setUp: this class is main-actor bound).
+    private lazy var container: ModelContainer = {
+        let schema = Schema([PriceCacheEntry.self])
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        return try! ModelContainer(for: schema, configurations: [configuration])
+    }()
+
+    private let query = PriceQuery(searchText: "Canon AE-1", gtin: nil, legoSetNumber: nil, category: .cameras)
+
+    private func sold(_ price: Double, _ marketplace: String) -> PriceComparable {
+        PriceComparable(title: nil, price: price, currencyCode: "EUR", evidence: .soldPrice,
+                        marketplace: marketplace, listingURL: nil)
+    }
+
+    private func engine(ebay: FakeSource, ai: FakeSource, online: Bool = true) -> PriceEngine {
+        PriceEngine(context: ModelContext(container), clients: [ebay], aiClient: ai,
+                    isEnabled: { _ in true }, isOnline: { online })
+    }
+
+    func testCombinedPrefersTheFreeMarketplace() async throws {
+        let ebay = FakeSource(name: "ebay", available: true, result: [sold(90, "eBay"), sold(100, "eBay")])
+        let ai = FakeSource(name: "openai", available: true, result: [sold(500, "OpenAI")])
+        let research = try await engine(ebay: ebay, ai: ai).research(query, mode: .combined)
+        XCTAssertEqual(research.marketplace, "eBay")
+        XCTAssertEqual(research.evidenceKind, .soldPrice)
+        XCTAssertEqual(ai.calls, 0)
+    }
+
+    func testCombinedFallsBackToAIWithoutMarketplaceKeys() async throws {
+        let ebay = FakeSource(name: "ebay", available: false, result: [])
+        let ai = FakeSource(name: "openai", available: true, result: [sold(90, "OpenAI")])
+        let research = try await engine(ebay: ebay, ai: ai).research(query, mode: .combined)
+        XCTAssertEqual(research.marketplace, "OpenAI")
+        XCTAssertEqual(research.evidenceKind, .estimatedValue, "AI prices are never confirmed sales")
+        XCTAssertEqual(ai.calls, 1)
+    }
+
+    func testCombinedFallsBackWhenTheMarketplaceFindsNothing() async throws {
+        let ebay = FakeSource(name: "ebay", available: true, result: [])
+        let ai = FakeSource(name: "openai", available: true, result: [sold(90, "OpenAI")])
+        let research = try await engine(ebay: ebay, ai: ai).research(query, mode: .combined)
+        XCTAssertEqual(research.marketplace, "OpenAI")
+        XCTAssertEqual(ebay.calls, 1)
+    }
+
+    func testCombinedWithNoSourceAtAllWaitsForKeys() async {
+        let ebay = FakeSource(name: "ebay", available: false, result: [])
+        let ai = FakeSource(name: "openai", available: false, result: [])
+        do {
+            _ = try await engine(ebay: ebay, ai: ai).research(query, mode: .combined)
+            XCTFail("expected noMarketplace")
+        } catch {
+            XCTAssertEqual(error as? PriceEngineError, .noMarketplace)
+        }
+    }
+
+    func testCombinedOfflineSpendsNothing() async {
+        let ebay = FakeSource(name: "ebay", available: true, result: [sold(90, "eBay")])
+        let ai = FakeSource(name: "openai", available: true, result: [sold(90, "OpenAI")])
+        do {
+            _ = try await engine(ebay: ebay, ai: ai, online: false).research(query, mode: .combined)
+            XCTFail("expected offline")
+        } catch {
+            XCTAssertEqual(error as? PriceEngineError, .offline)
+        }
+        XCTAssertEqual(ai.calls, 0)
+    }
+
+    func testMarketplacesOnlyNeverCallsAI() async {
+        let ebay = FakeSource(name: "ebay", available: false, result: [])
+        let ai = FakeSource(name: "openai", available: true, result: [sold(90, "OpenAI")])
+        _ = try? await engine(ebay: ebay, ai: ai).research(query, mode: .marketplacesOnly)
+        XCTAssertEqual(ai.calls, 0)
+    }
+
+    func testOpenAIOnlySkipsMarketplaces() async throws {
+        let ebay = FakeSource(name: "ebay", available: true, result: [sold(90, "eBay")])
+        let ai = FakeSource(name: "openai", available: true, result: [sold(70, "OpenAI")])
+        let research = try await engine(ebay: ebay, ai: ai).research(query, mode: .openAIOnly)
+        XCTAssertEqual(research.expectedResalePrice, 70)
+        XCTAssertEqual(ebay.calls, 0)
+    }
+
+    func testCombinedAsksOpenAIToIdentifyBeforeTheMarketplaceSearch() {
+        var draft = IdentificationDraft()
+        draft.category = .cameras
+        draft.confidence = 0.9
+        XCTAssertTrue(OpportunityPipeline.wantsCloudIdentification(
+            draft, isManual: false, mode: .combined, uncertainBelow: 0.6))
+        XCTAssertFalse(OpportunityPipeline.wantsCloudIdentification(
+            draft, isManual: false, mode: .marketplacesOnly, uncertainBelow: 0.6),
+            "a confident guess is not re-checked outside combined mode")
+
+        draft.gtin = "4006381333931"
+        XCTAssertFalse(OpportunityPipeline.wantsCloudIdentification(
+            draft, isManual: false, mode: .combined, uncertainBelow: 0.6),
+            "a barcode already names the exact product")
+
+        var boring = IdentificationDraft()
+        boring.confidence = 0.2
+        XCTAssertFalse(OpportunityPipeline.wantsCloudIdentification(
+            boring, isManual: false, mode: .combined, uncertainBelow: 0.6),
+            "no money on items that do not hint at value")
+        XCTAssertTrue(OpportunityPipeline.wantsCloudIdentification(
+            boring, isManual: true, mode: .combined, uncertainBelow: 0.6))
+    }
+}
+
+@MainActor
+private final class FakeSource: MarketplaceClient {
+    let name: String
+    let available: Bool
+    let result: [PriceComparable]
+    private(set) var calls = 0
+
+    init(name: String, available: Bool, result: [PriceComparable]) {
+        self.name = name
+        self.available = available
+        self.result = result
+    }
+
+    func canHandle(_ query: PriceQuery) -> Bool { available }
+
+    func fetchComparables(for query: PriceQuery) async throws -> [PriceComparable] {
+        calls += 1
+        return result
     }
 }
