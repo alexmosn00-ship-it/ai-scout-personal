@@ -265,7 +265,11 @@ private struct GlassesControls: View {
                 }
             }
             .disabled(!bluetooth.isLinkReady || glasses.isSyncing)
-            if let syncResult {
+            if let problem = glasses.syncProblem {
+                Text(syncProblemText(problem))
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if let syncResult {
                 Text(String(format: L10n.t("scanning.syncResult"), syncResult))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -281,6 +285,21 @@ private struct GlassesControls: View {
         if glasses.isContinuousCaptureAvailable { return "dashboard.capture.on" }
         if app.isScanning && glasses.isPeriodicCaptureAvailable { return "dashboard.capture.periodic" }
         return "dashboard.capture.off"
+    }
+
+    private func syncProblemText(_ problem: GlassesSyncProblem) -> String {
+        switch problem {
+        case let .needsManualJoin(ssid) where ssid.isEmpty:
+            return String(format: L10n.t("scanning.sync.manualJoinUnknown"), EyeVueMediaProfile.hotspotPassword)
+        case let .needsManualJoin(ssid):
+            return String(format: L10n.t("scanning.sync.manualJoin"), ssid, EyeVueMediaProfile.hotspotPassword)
+        case .refused:
+            return L10n.t("scanning.sync.refused")
+        case .noManifest:
+            return L10n.t("scanning.sync.noManifest")
+        case let .failed(reason):
+            return String(format: L10n.t("scanning.sync.failed"), reason)
+        }
     }
 
     @ViewBuilder private var liveRow: some View {
@@ -303,7 +322,9 @@ private struct GlassesControls: View {
                 glasses.stopLive()
             }
         case let .needsManualJoin(ssid):
-            Text(String(format: L10n.t("scanning.live.manualJoin"), ssid, EyeVueMediaProfile.hotspotPassword))
+            Text(ssid.isEmpty
+                 ? String(format: L10n.t("scanning.live.manualJoinUnknown"), EyeVueMediaProfile.hotspotPassword)
+                 : String(format: L10n.t("scanning.live.manualJoin"), ssid, EyeVueMediaProfile.hotspotPassword))
                 .font(.callout)
             Button(L10n.t("scanning.live.retry")) {
                 glasses.stopLive()

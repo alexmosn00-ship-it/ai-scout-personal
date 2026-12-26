@@ -48,12 +48,23 @@ enum LiveStreamState: Equatable {
     case failed(String)
 }
 
+/// Why the last photo sync brought nothing, for the UI.
+enum GlassesSyncProblem: Equatable {
+    /// Join the glasses' Wi-Fi by hand (`ssid` empty = name unknown), then sync again.
+    case needsManualJoin(ssid: String)
+    case refused
+    /// On the glasses' Wi-Fi, but no file list came back.
+    case noManifest
+    case failed(String)
+}
+
 /// Real CY03 capture: Wi-Fi RTSP keyframes (primary), BLE AI photo
 /// (fallback), and full-resolution photo sync over the glasses' Wi-Fi.
 @MainActor
 final class GlassesCaptureService: ObservableObject, ImageCapturing {
     @Published private(set) var liveState: LiveStreamState = .off
     @Published private(set) var isSyncing = false
+    @Published private(set) var syncProblem: GlassesSyncProblem?
 
     var mode: CaptureMode = .liveStream
 
@@ -162,13 +173,40 @@ final class GlassesCaptureService: ObservableObject, ImageCapturing {
         defer { isSyncing = false }
         stopLive()
 
-        guard let link = try? await wifi.open(live: false) else { return [] }
+        syncProblem = nil
+        let log = GlassesLog.shared
+
+        // Failures leave the glasses' hotspot up so a manual join can follow.
+        let link: GlassesHotspotLink
+        do {
+            link = try await wifi.open(live: false)
+        } catch GlassesWiFiError.joinFailed(let ssid) {
+            syncProblem = .needsManualJoin(ssid: ssid)
+            return []
+        } catch GlassesWiFiError.refused {
+            syncProblem = .refused
+            return []
+        } catch {
+            syncProblem = .failed(String(describing: error))
+            return []
+        }
         defer { wifi.close() }
-        guard let manifest = await wifi.download(link.profile.manifestURL) else { return [] }
+        guard let manifest = await wifi.download(link.profile.manifestURL) else {
+            log.add("sync: no file list from \(link.profile.manifestURL.absoluteString)")
+            syncProblem = .noManifest
+            return []
+        }
 
         var synced = Set(UserDefaults.standard.stringArray(forKey: Self.syncedKey) ?? [])
+        let items = link.profile.parseManifest(manifest)
+        let fresh = items.filter { !synced.contains($0.identity) }
+        log.add("sync: file list \(manifest.count) B, \(items.count) photos, \(fresh.count) new")
+        if items.isEmpty {
+            // Unknown list format on this unit: keep a sample for the fix.
+            log.add("sync: list starts with: \(String(decoding: manifest.prefix(400), as: UTF8.self))")
+        }
         var result: [CapturedImage] = []
-        for item in link.profile.parseManifest(manifest) where !synced.contains(item.identity) {
+        for item in fresh {
             guard let url = link.profile.mediaURL(for: item),
                   let data = await wifi.download(url) else { continue }
             synced.insert(item.identity)

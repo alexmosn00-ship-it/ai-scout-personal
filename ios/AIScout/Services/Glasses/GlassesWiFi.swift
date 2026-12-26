@@ -6,6 +6,8 @@ import NetworkExtension
 enum GlassesWiFiError: Error, Equatable {
     case notConnected
     case refused
+    /// Kept for callers that distinguish it; `open` now turns a missing
+    /// SSID into `joinFailed(ssid: "")` so the user can join by hand.
     case noSSID
     /// The system join failed (e.g. Hotspot Configuration entitlement not
     /// available on a free developer account — DECISIONS D-03). The user
@@ -43,19 +45,36 @@ final class GlassesWiFi {
     /// Opens the hotspot for live video (`live == true`) or media sync.
     func open(live: Bool) async throws -> GlassesHotspotLink {
         let profile = EyeVueMediaProfile.forProject(bluetooth.deviceInfo.project)
+        let log = GlassesLog.shared
+        log.add("wifi: open \(live ? "live" : "media"), project \(bluetooth.deviceInfo.project ?? "?"), base \(profile.baseIP)")
         let ssid: String
         switch await bluetooth.startHotspot(live: live) {
-        case let .ssid(name): ssid = name
-        case .refused: throw GlassesWiFiError.refused
-        case .noAnswer: throw GlassesWiFiError.noSSID
-        case .notConnected: throw GlassesWiFiError.notConnected
+        case let .ssid(name):
+            ssid = name
+        case .refused:
+            log.add("wifi: glasses refused (battery low or busy)")
+            throw GlassesWiFiError.refused
+        case .noAnswer:
+            // HW-04 on the owner's CY03: no SSID frame arrives. The hotspot
+            // may still be up — if the phone is already on it, carry on;
+            // otherwise ask the user to join it by hand (name unknown).
+            if await reach(profile: profile, live: live, attempts: 3) {
+                log.add("wifi: no SSID reply, but glasses reachable — already joined")
+                return GlassesHotspotLink(ssid: "", profile: profile)
+            }
+            log.add("wifi: no SSID reply and glasses not reachable → manual join")
+            throw GlassesWiFiError.joinFailed(ssid: "")
+        case .notConnected:
+            throw GlassesWiFiError.notConnected
         }
 
         do {
             try await join(ssid: ssid)
+            log.add("wifi: joined «\(ssid)»")
         } catch {
             // No Hotspot Configuration entitlement (free signing) or the
             // join was declined: maybe the user already joined by hand.
+            log.add("wifi: system join failed: \(error)")
             if await reach(profile: profile, live: live, attempts: 3) {
                 return GlassesHotspotLink(ssid: ssid, profile: profile)
             }
@@ -63,6 +82,7 @@ final class GlassesWiFi {
         }
 
         guard await reach(profile: profile, live: live, attempts: 20) else {
+            log.add("wifi: joined but glasses did not answer at \(profile.baseIP)")
             close()
             throw GlassesWiFiError.unreachable
         }
@@ -104,9 +124,13 @@ final class GlassesWiFi {
     private func reach(profile: EyeVueMediaProfile, live: Bool, attempts: Int) async -> Bool {
         if live && profile.liveTriggerURL == nil {
             for _ in 0..<attempts {
-                if await Self.probeTCP(host: profile.baseIP, port: 554) { return true }
+                if await Self.probeTCP(host: profile.baseIP, port: 554) {
+                    GlassesLog.shared.add("wifi: RTSP port 554 open at \(profile.baseIP)")
+                    return true
+                }
                 try? await Task.sleep(for: .seconds(1))
             }
+            GlassesLog.shared.add("wifi: RTSP port 554 closed at \(profile.baseIP) (\(attempts) tries)")
             return false
         }
         let url = live ? (profile.liveTriggerURL ?? profile.manifestURL) : profile.manifestURL
@@ -115,10 +139,15 @@ final class GlassesWiFi {
                (response as? HTTPURLResponse)?.statusCode == 200 {
                 let body = String(decoding: data.prefix(256), as: UTF8.self)
                 // A home router on the same address answers with HTML.
-                if !body.lowercased().contains("<html") { return true }
+                if !body.lowercased().contains("<html") {
+                    GlassesLog.shared.add("wifi: \(url.absoluteString) answered (\(data.count) B)")
+                    return true
+                }
+                GlassesLog.shared.add("wifi: \(url.absoluteString) is a web page, not the glasses")
             }
             try? await Task.sleep(for: .seconds(1))
         }
+        GlassesLog.shared.add("wifi: no answer from \(url.absoluteString) (\(attempts) tries)")
         return false
     }
 
@@ -147,9 +176,18 @@ final class GlassesWiFi {
     /// Downloads one file from the glasses while the hotspot is open.
     func download(_ url: URL) async -> Data? {
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return data
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                GlassesLog.shared.add("wifi: GET \(url.lastPathComponent) → HTTP \(status)")
+                return nil
+            }
+            return data
+        } catch {
+            GlassesLog.shared.add("wifi: GET \(url.lastPathComponent) failed: \(error.localizedDescription)")
+            return nil
+        }
     }
 }
 

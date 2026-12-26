@@ -41,15 +41,15 @@ same glasses family; none of it is confirmed on **your** unit.
 | **HW-01** ⚠ | Settings → «Подключить»: glasses found and connected | connection state shows connected, battery %, model (e.g. TK8), firmware shown. If not found: note the BLE name the glasses advertise (D-25) | ☐ |
 | **HW-02** ⚠ | Battery refresh and media count | numbers match the official app | ☐ |
 | **HW-03** ⚠ | «Проанализировать сейчас» without the stream (BLE AI photo) | small photo arrives within 8 s, observation created | ☐ |
-| **HW-04** ⚠ | «Включить видеопоток» | glasses start Wi-Fi; after joining (D-03) the «Выключить видеопоток» button appears and the capture indicator turns on | ☐ |
+| **HW-04** ⚠ | «Включить видеопоток» | glasses start Wi-Fi; after joining (D-03) the «Выключить видеопоток» button appears and the capture indicator turns on | ❌ 2026-12-26: «noSSID» — no SSID reply from the glasses. Now falls back to manual join + glasses log; re-test |
 | **HW-05** ⚠ | Internet while joined to the glasses' Wi-Fi | eBay lookups still work over cellular, or are marked «отложен» and complete after stopping the stream (D-01/D-32) | ☐ |
-| **HW-06** ⚠ | «Забрать фото с очков» | new photos downloaded once (second sync gets 0) and analysed | ☐ |
-| **HW-07** ⚠ | Glasses buttons/touch while scanning | play/pause → analyse, next → save, previous → repeat (D-18). Note what each gesture actually does | ☐ |
+| **HW-06** ⚠ | «Забрать фото с очков» | new photos downloaded once (second sync gets 0) and analysed | ❌ 2026-12-26: runs to the end, «0 photos» (errors were swallowed). Now reports the reason + logs the file list; re-test |
+| **HW-07** ⚠ | Glasses buttons/touch while scanning | play/pause → analyse, next → save, previous → repeat (D-18). Note what each gesture actually does | ☐ blocked by HW-04 (scanning showed the live-video error; glasses made shutter sounds = BLE photo fallback) |
 | **HW-08** ⚠ | Locked phone, 30 min scanning | app keeps capturing and speaking; note battery drop of phone and glasses (D-05) | ☐ |
-| **HW-09** | Speech through the glasses' speakers | Russian voice, understandable outdoors | ☐ |
+| **HW-09** | Speech through the glasses' speakers | Russian voice, understandable outdoors | ✅ 2026-12-26: Russian voice from the glasses |
 | **HW-10** | Push-to-talk: «проанализируй», «сохрани», «цена пятнадцать», «пауза» | each works; transcript shown under the button | ✅ 2026-12-26 (iPhone mic) |
 | **HW-11** | Glasses battery ≤ 20 % | Wi-Fi refused → app falls back to BLE photos, no crash | ☐ |
-| **HW-12** | «Фото в полном качестве (на очки)» | photo appears in the glasses' memory (picked up by HW-06) | ☐ |
+| **HW-12** | «Фото в полном качестве (на очки)» | photo appears in the glasses' memory (picked up by HW-06) | ✅ 2026-12-26: photo appears on the glasses |
 
 ## APIs (needs keys; each costs nothing or < €0.01)
 

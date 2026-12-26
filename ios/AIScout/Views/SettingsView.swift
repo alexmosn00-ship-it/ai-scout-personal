@@ -124,6 +124,9 @@ struct SettingsView: View {
                     Button(L10n.t("settings.device.disconnect"), role: .destructive) {
                         bluetooth.disconnect()
                     }
+                    NavigationLink(L10n.t("glassesLog.title")) {
+                        GlassesLogView()
+                    }
                 }
 
                 // SPEC §11 — local data controls.

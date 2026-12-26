@@ -140,6 +140,7 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
             send(EyeVueProtocol.takeStreamedPhoto())
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.photoTimeout) { [weak self] in
                 guard let self, self.photoToken == token else { return }
+                GlassesLog.shared.add("AA15 photo: no end frame, finishing what arrived")
                 switch self.photoAssembler.finish() {
                 case let .complete(data): self.resumePhoto(data)
                 case let .incomplete(data): self.resumePhoto(data)
@@ -168,6 +169,7 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
             send(live ? EyeVueProtocol.startLiveHotspot() : EyeVueProtocol.startMediaHotspot())
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.hotspotTimeout) { [weak self] in
                 guard let self, self.hotspotToken == token else { return }
+                GlassesLog.shared.add("hotspot: no SSID reply within \(Int(Self.hotspotTimeout)) s")
                 self.resumeHotspot(.noAnswer)
             }
         }
@@ -223,6 +225,7 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
             deviceInfo.mediaCount = count
         }
         if let ssid = EyeVueProtocol.hotspotSSID(from: frame) {
+            GlassesLog.shared.add("hotspot SSID «\(ssid)»")
             resumeHotspot(.ssid(ssid))
         } else if EyeVueProtocol.isWifiRefusal(frame), hotspotContinuation != nil {
             // A name right behind the refusal wins: wait a moment.
@@ -285,6 +288,7 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
         guard let peripheral, let characteristic = writeCharacteristic else { return }
         let type: CBCharacteristicWriteType =
             characteristic.properties.contains(.write) ? .withResponse : .withoutResponse
+        GlassesLog.shared.add("→ \(GlassesLog.hex(data))")
         peripheral.writeValue(data, for: characteristic, type: type)
     }
 
@@ -353,16 +357,19 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
         let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
         guard Self.isGlasses(name: name, advertisedServices: services) else { return }
+        GlassesLog.shared.add("BLE found \(name ?? "?") rssi \(RSSI)")
         connect(peripheral)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        GlassesLog.shared.add("BLE connected \(peripheral.name ?? "?")")
         peripheral.discoverServices([CBUUID(string: EyeVueProtocol.serviceUUID)])
     }
 
     func centralManager(_ central: CBCentralManager,
                         didFailToConnect peripheral: CBPeripheral,
                         error: Error?) {
+        GlassesLog.shared.add("BLE connect failed: \(error.map { String(describing: $0) } ?? "-")")
         state = .disconnected
         // Forget a stale remembered device and fall back to scanning.
         UserDefaults.standard.removeObject(forKey: Self.lastPeripheralKey)
@@ -372,6 +379,7 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
     func centralManager(_ central: CBCentralManager,
                         didDisconnectPeripheral peripheral: CBPeripheral,
                         error: Error?) {
+        GlassesLog.shared.add("BLE disconnected: \(error.map { String(describing: $0) } ?? "-")")
         writeCharacteristic = nil
         stopBatteryPolling()
         failPendingRequests()
@@ -404,6 +412,7 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
                     didDiscoverCharacteristicsFor service: CBService,
                     error: Error?) {
         for characteristic in service.characteristics ?? [] {
+            GlassesLog.shared.add("BLE char \(characteristic.uuid.uuidString) props 0x\(String(characteristic.properties.rawValue, radix: 16))")
             switch characteristic.uuid {
             case CBUUID(string: EyeVueProtocol.commandWriteUUID):
                 writeCharacteristic = characteristic
@@ -423,11 +432,16 @@ final class BluetoothService: NSObject, ObservableObject, CBCentralManagerDelega
         guard let value = characteristic.value else { return }
         switch characteristic.uuid {
         case CBUUID(string: EyeVueProtocol.commandNotifyUUID):
+            GlassesLog.shared.add("← \(GlassesLog.hex(value))")
             for frame in decoder.append(value) { handle(frame) }
         case CBUUID(string: EyeVueProtocol.photoNotifyUUID):
             switch photoAssembler.append(value) {
-            case let .complete(data)?: resumePhoto(data)
-            case let .incomplete(data)?: resumePhoto(data)
+            case let .complete(data)?:
+                GlassesLog.shared.add("← AA15 photo complete, \(data.count) B")
+                resumePhoto(data)
+            case let .incomplete(data)?:
+                GlassesLog.shared.add("← AA15 photo incomplete, \(data.map { "\($0.count) B" } ?? "no data")")
+                resumePhoto(data)
             case nil: break
             }
         default:
