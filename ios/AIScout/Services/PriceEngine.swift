@@ -64,7 +64,7 @@ final class PriceEngine {
 
     /// Builds the marketplace query for an identification, or nil when
     /// there is nothing specific enough to search.
-    static func query(for draft: IdentificationDraft) -> PriceQuery? {
+    nonisolated static func query(for draft: IdentificationDraft) -> PriceQuery? {
         let text = draft.searchQuery
             ?? [draft.brand, draft.productName, draft.model].compactMap { $0 }.joined(separator: " ")
         let lego = draft.category == .lego ? draft.sku : nil
