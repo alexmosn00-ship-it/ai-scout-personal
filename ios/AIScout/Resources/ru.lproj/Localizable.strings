@@ -176,7 +176,7 @@
 "detail.condition" = "Состояние";
 "detail.completeness" = "Комплектность";
 "detail.price" = "Цена и прибыль";
-"detail.pricePending" = "Поиск цены отложен: нет интернета. Повторится автоматически.";
+"detail.pricePending" = "Поиск цены отложен: нет интернета или ключей eBay/BrickLink. Повторится автоматически.";
 "detail.resale" = "Ожидаемая цена продажи";
 "detail.evidence" = "Основание";
 "detail.marketplace" = "Площадка · сравнений";

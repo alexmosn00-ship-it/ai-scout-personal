@@ -156,6 +156,7 @@ struct SettingsView: View {
 
 /// API keys, stored in the Keychain only (SPEC §9).
 struct APIKeysView: View {
+    @EnvironmentObject private var app: AppEnvironment
     private let store = CredentialStore()
     @State private var values: [CredentialKey: String] = [:]
     @State private var saved = false
@@ -191,6 +192,8 @@ struct APIKeysView: View {
                 Button(L10n.t("settings.keys.save")) {
                     for (key, value) in values { store.set(value, for: key) }
                     saved = true
+                    // Price items that were waiting for these keys.
+                    Task { await app.pipeline.retryPending() }
                 }
                 if saved {
                     Text(L10n.t("settings.keys.saved")).foregroundStyle(.green)

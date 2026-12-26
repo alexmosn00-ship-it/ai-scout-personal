@@ -92,6 +92,31 @@ final class OpportunityPipelineTests: XCTestCase {
         XCTAssertEqual(speech.spoken, [L10n.t("voice.nothingToSave")])
     }
 
+    /// No marketplace keys yet (eBay developer account under review): the
+    /// item must keep waiting so it is priced once keys are saved.
+    func testItemWithoutMarketplaceKeysStaysWaitingForPrice() async throws {
+        let speech = SilentSpeech()
+        let app = AppEnvironment(inMemory: true, credentials: NoCredentials(), speech: speech)
+        defer { try? app.imageCache.removeAll() }
+        let context = app.container.mainContext
+        var draft = IdentificationDraft()
+        draft.gtin = "4006381333931"
+        draft.confidence = 0.9
+        let identification = ProductIdentification(draft: draft)
+        let observation = ProductObservation(source: .manual)
+        context.insert(identification)
+        context.insert(observation)
+        observation.identification = identification
+        observation.isPricePending = true
+        try context.save()
+
+        await app.pipeline.retryPending()
+
+        XCTAssertTrue(observation.isPricePending)
+        XCTAssertNil(observation.priceEstimate)
+        XCTAssertTrue(speech.spoken.isEmpty, "a re-check without a price must not repeat the answer")
+    }
+
     func testPauseAndResumeToggleScanning() {
         let app = AppEnvironment(inMemory: true)
         app.handle(.resumeScanning)
@@ -99,4 +124,8 @@ final class OpportunityPipelineTests: XCTestCase {
         app.handle(.pauseScanning)
         XCTAssertFalse(app.isScanning)
     }
+}
+
+private final class NoCredentials: CredentialProviding {
+    func value(for key: CredentialKey) -> String? { nil }
 }

@@ -102,14 +102,17 @@ final class OpportunityPipeline {
         finish(observation)
     }
 
-    /// Re-runs price research for observations deferred while offline.
+    /// Re-runs price research for observations deferred while offline or
+    /// while no marketplace had keys.
     func retryPending() async {
         guard isOnline() else { return }
         let descriptor = FetchDescriptor<ProductObservation>(predicate: #Predicate { $0.isPricePending })
         for observation in (try? context.fetch(descriptor)) ?? [] {
             let tag = observation.recognizedText.flatMap(TextAnalyzer.priceTag(in:))
             await price(observation, tagPrice: tag)
-            finish(observation)
+            // Speak only news: an item still without a price was already
+            // answered when it was captured.
+            finish(observation, announce: observation.priceEstimate != nil)
         }
     }
 
@@ -180,6 +183,10 @@ final class OpportunityPipeline {
             apply(research, to: observation, tagPrice: tagPrice)
             observation.isPricePending = false
         } catch PriceEngineError.offline {
+            observation.isPricePending = true
+        } catch PriceEngineError.noMarketplace {
+            // No keys yet (e.g. eBay developer account still under review):
+            // keep the item waiting so it is priced once keys are saved.
             observation.isPricePending = true
         } catch {
             observation.isPricePending = false
