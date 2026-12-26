@@ -100,18 +100,26 @@ enum OAuth1 {
         oauth["oauth_signature"] = signature(method: method, url: url,
                                              parameters: query.merging(oauth) { first, _ in first },
                                              consumerSecret: consumerSecret, tokenSecret: tokenSecret)
-        let fields = oauth.sorted { $0.key < $1.key }
-            .map { "\($0.key)=\"\(encode($0.value))\"" }
+        // Explicit types and steps keep the type checker fast (Xcode timed out here).
+        let sortedKeys: [String] = oauth.keys.sorted()
+        let fields: String = sortedKeys
+            .map { (key: String) -> String in "\(key)=\"\(encode(oauth[key] ?? ""))\"" }
             .joined(separator: ", ")
         return "OAuth realm=\"\", \(fields)"
     }
 
     static func signature(method: String, url: String, parameters: [String: String],
                           consumerSecret: String, tokenSecret: String) -> String {
-        let normalized = parameters
-            .map { (encode($0.key), encode($0.value)) }
-            .sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
-            .map { "\($0.0)=\($0.1)" }
+        // Split into typed steps: the one-chain version made Xcode's type
+        // checker give up ("unable to type-check in reasonable time").
+        let pairs: [(key: String, value: String)] = parameters.map { (entry: (key: String, value: String)) in
+            (key: encode(entry.key), value: encode(entry.value))
+        }
+        let sortedPairs: [(key: String, value: String)] = pairs.sorted { (a, b) -> Bool in
+            a.key == b.key ? a.value < b.value : a.key < b.key
+        }
+        let normalized: String = sortedPairs
+            .map { (pair: (key: String, value: String)) -> String in pair.key + "=" + pair.value }
             .joined(separator: "&")
         let base = [method.uppercased(), encode(url), encode(normalized)].joined(separator: "&")
         let key = SymmetricKey(data: Data("\(encode(consumerSecret))&\(encode(tokenSecret))".utf8))
@@ -124,9 +132,14 @@ enum OAuth1 {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         // `.alphanumerics` includes non-ASCII letters; restrict to ASCII.
-        return value.unicodeScalars.map { scalar in
-            if scalar.isASCII && allowed.contains(scalar) { return String(scalar) }
-            return String(scalar).utf8.map { String(format: "%%%02X", $0) }.joined()
-        }.joined()
+        var result = ""
+        for scalar in value.unicodeScalars {
+            if scalar.isASCII && allowed.contains(scalar) {
+                result.unicodeScalars.append(scalar)
+            } else {
+                for byte in String(scalar).utf8 { result += String(format: "%%%02X", byte) }
+            }
+        }
+        return result
     }
 }
