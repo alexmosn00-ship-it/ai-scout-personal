@@ -90,8 +90,9 @@ final class AppEnvironmentTests: XCTestCase {
         let frame = CapturedImage(data: pngData(SyntheticImage.checkerboard(size: 256, cell: 8)),
                                   source: .manual, capturedAt: Date())
 
-        guard case let .kept(observation, result) = await app.ingest(frame) else {
-            return XCTFail("sharp manual frame must be kept")
+        let outcome = await app.ingest(frame)
+        guard case let .kept(observation, result) = outcome else {
+            return XCTFail("sharp manual frame must be kept, got \(outcome)")
         }
         XCTAssertEqual(observation.source, .manual)
         XCTAssertEqual(observation.perceptualHash, Int64(bitPattern: result.perceptualHash))

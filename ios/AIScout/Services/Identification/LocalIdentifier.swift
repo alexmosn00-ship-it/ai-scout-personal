@@ -55,6 +55,9 @@ struct LocalIdentifier: Sendable {
         await withCheckedContinuation { continuation in
             Self.queue.async {
                 let request = VNClassifyImageRequest()
+                #if targetEnvironment(simulator)
+                request.usesCPUOnly = true  // see LocalImageProcessor.run
+                #endif
                 let handler = VNImageRequestHandler(cgImage: image, options: [:])
                 do {
                     try handler.perform([request])

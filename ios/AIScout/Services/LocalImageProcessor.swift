@@ -109,6 +109,12 @@ struct LocalImageProcessor: Sendable {
 
         let barcodeRequest = VNDetectBarcodesRequest()
         barcodeRequest.symbologies = barcodeSymbologies
+        #if targetEnvironment(simulator)
+        // The simulator often has no usable Neural Engine/GPU context for
+        // Vision ("Could not create inference context"); real iPhones do.
+        textRequest.usesCPUOnly = true
+        barcodeRequest.usesCPUOnly = true
+        #endif
 
         let handler = VNImageRequestHandler(cgImage: image, orientation: orientation)
         try handler.perform([textRequest, barcodeRequest])

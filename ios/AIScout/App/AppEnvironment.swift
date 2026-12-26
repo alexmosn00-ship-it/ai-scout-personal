@@ -157,6 +157,7 @@ final class AppEnvironment: ObservableObject {
         do {
             result = try await processor.process(image)
         } catch {
+            print("AIScout: image processing failed: \(error)")
             return .failed
         }
 

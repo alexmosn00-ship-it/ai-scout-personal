@@ -77,8 +77,9 @@ final class OpportunityPipelineTests: XCTestCase {
         defer { try? app.imageCache.removeAll() }
         let frame = CapturedImage(data: UIImage(cgImage: SyntheticImage.checkerboard(size: 256, cell: 8)).pngData()!,
                                   source: .manual, capturedAt: Date())
-        guard case let .kept(observation, _) = await app.ingest(frame) else {
-            return XCTFail("sharp manual frame must be kept")
+        let outcome = await app.ingest(frame)
+        guard case let .kept(observation, _) = outcome else {
+            return XCTFail("sharp manual frame must be kept, got \(outcome)")
         }
         XCTAssertNotNil(observation.identification)
         XCTAssertEqual(speech.spoken.count, 1, "a deliberate capture always gets a spoken answer")
